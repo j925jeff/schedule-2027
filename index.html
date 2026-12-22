@@ -70,7 +70,7 @@
           </div>
           <div class="min-w-0">
             <h1 class="text-sm font-bold text-slate-900 truncate leading-tight">2027 排班與四週工時</h1>
-            <p id="currentRangeLabel" class="text-[11px] text-slate-500 truncate">顯示：全部日期（2026/12/20 – 2027/12/20）</p>
+            <p id="currentRangeLabel" class="text-[11px] text-slate-500 truncate">顯示：全部日期（2026/12/17 – 2027/12/20）</p>
           </div>
         </div>
 
@@ -99,7 +99,7 @@
         </div>
       </div>
 
-      <!-- 檢視切換 ＋ 20-20 班表區間篩選列 ＋ 單一日期選擇器 -->
+      <!-- 檢視切換 ＋ 21-20 班表區間篩選列 ＋ 單一日期選擇器 -->
       <div class="bg-white px-3 py-2 flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
           <!-- 清單模式 / 月曆檢視 切換按鈕 -->
@@ -125,7 +125,7 @@
             <input
               id="singleDatePicker"
               type="date"
-              min="2026-12-20"
+              min="2026-12-17"
               max="2027-12-20"
               aria-label="選擇單一日期"
               class="h-8 w-[124px] rounded-lg border border-slate-300 bg-slate-50 px-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/30"
@@ -142,7 +142,7 @@
           </div>
         </div>
 
-        <!-- 20-20 區間膠囊 -->
+        <!-- 21-20 區間膠囊 -->
         <div id="monthFilterBar" class="flex overflow-x-auto no-scrollbar gap-1.5 min-w-0">
           <!-- 由 JS 動態產生月份膠囊 -->
         </div>
@@ -154,7 +154,7 @@
   <!-- 主要內容區 -->
   <main class="max-w-3xl mx-auto px-3 py-3 space-y-2 pb-16">
 
-    <!-- 20-20 月曆檢視區（含上一期／下一期箭頭按鈕） -->
+    <!-- 21-20 月曆檢視區（含上一期／下一期箭頭按鈕） -->
     <section id="calendarView" class="hidden space-y-2">
       <!-- 左右翻月導覽列 -->
       <div class="bg-white rounded-xl border border-slate-200 px-2.5 py-2 flex items-center justify-between gap-2 shadow-xs">
@@ -167,7 +167,7 @@
         </button>
 
         <div class="text-center min-w-0">
-          <div id="calendarRangeTitle" class="text-sm font-extrabold text-slate-900 truncate">12/20 – 1/19</div>
+          <div id="calendarRangeTitle" class="text-sm font-extrabold text-slate-900 truncate">12/21 – 1/20</div>
           <div class="text-[10px] text-slate-500">點格子可修改假別 · 紅底線為週期結束日</div>
         </div>
 
@@ -273,7 +273,7 @@
     (function () {
       'use strict';
 
-      const STORAGE_KEY = 'tucheng_cgmh_2027_schedule_v1';
+      const STORAGE_KEY = 'tucheng_schedule_2027_v3';
 
       // 14 個四週工時週期定義（已預扣每期 4 個固定星期天，baseQuota = 4 + 國定假日）
       const CYCLES = [
@@ -309,25 +309,25 @@
         '2027-10-10': '國慶日',
         '2028-01-01': '元旦'
       };
-
-      // 20-20 班表區間篩選
+      // 21-20 班表區間篩選（首段獨立補齊 2026/12/17–12/20 跨年檔前 4 天）
       const MONTH_FILTERS = [
-        { id: 'all', label: '全部',        start: '2026-12-20', end: '2027-12-20' },
-        { id: 'm1',  label: '12/20–1/19',  start: '2026-12-20', end: '2027-01-19' },
-        { id: 'm2',  label: '1/20–2/19',   start: '2027-01-20', end: '2027-02-19' },
-        { id: 'm3',  label: '2/20–3/19',   start: '2027-02-20', end: '2027-03-19' },
-        { id: 'm4',  label: '3/20–4/19',   start: '2027-03-20', end: '2027-04-19' },
-        { id: 'm5',  label: '4/20–5/19',   start: '2027-04-20', end: '2027-05-19' },
-        { id: 'm6',  label: '5/20–6/19',   start: '2027-05-20', end: '2027-06-19' },
-        { id: 'm7',  label: '6/20–7/19',   start: '2027-06-20', end: '2027-07-19' },
-        { id: 'm8',  label: '7/20–8/19',   start: '2027-07-20', end: '2027-08-19' },
-        { id: 'm9',  label: '8/20–9/19',   start: '2027-08-20', end: '2027-09-19' },
-        { id: 'm10', label: '9/20–10/19',  start: '2027-09-20', end: '2027-10-19' },
-        { id: 'm11', label: '10/20–11/19', start: '2027-10-20', end: '2027-11-19' },
-        { id: 'm12', label: '11/20–12/20', start: '2027-11-20', end: '2027-12-20' }
+        { id: 'all', label: '全部',        start: '2026-12-17', end: '2027-12-20' },
+        { id: 'm0',  label: '12/17–12/20', start: '2026-12-17', end: '2026-12-20' },
+        { id: 'm1',  label: '12/21–1/20',  start: '2026-12-21', end: '2027-01-20' },
+        { id: 'm2',  label: '1/21–2/20',   start: '2027-01-21', end: '2027-02-20' },
+        { id: 'm3',  label: '2/21–3/20',   start: '2027-02-21', end: '2027-03-20' },
+        { id: 'm4',  label: '3/21–4/20',   start: '2027-03-21', end: '2027-04-20' },
+        { id: 'm5',  label: '4/21–5/20',   start: '2027-04-21', end: '2027-05-20' },
+        { id: 'm6',  label: '5/21–6/20',   start: '2027-05-21', end: '2027-06-20' },
+        { id: 'm7',  label: '6/21–7/20',   start: '2027-06-21', end: '2027-07-20' },
+        { id: 'm8',  label: '7/21–8/20',   start: '2027-07-21', end: '2027-08-20' },
+        { id: 'm9',  label: '8/21–9/20',   start: '2027-08-21', end: '2027-09-20' },
+        { id: 'm10', label: '9/21–10/20',  start: '2027-09-21', end: '2027-10-20' },
+        { id: 'm11', label: '10/21–11/20', start: '2027-10-21', end: '2027-11-20' },
+        { id: 'm12', label: '11/21–12/20', start: '2027-11-21', end: '2027-12-20' }
       ];
 
-      // 供月曆左右翻期使用的純 20-20 區間列表（m1 ~ m12）
+      // 供月曆左右翻期使用的區間列表（m0 ~ m12）
       const RANGE_LIST = MONTH_FILTERS.filter(m => m.id !== 'all');
 
       // 假別下拉選單
@@ -381,7 +381,16 @@
         const [, m, d] = dateStr.split('-');
         const mNum = Number(m);
         const dNum = Number(d);
-        return dNum === 1 || dNum === 20 ? `${mNum}/${dNum}` : String(dNum);
+        return dNum === 1 || dNum === 21 ? `${mNum}/${dNum}` : String(dNum);
+      }
+
+      function findCycle(dateStr) {
+        return CYCLES.find(c => dateStr >= c.start && dateStr <= c.end) || null;
+      }
+
+      function findRangeIdByDate(dateStr) {
+        const found = RANGE_LIST.find(r => dateStr >= r.start && dateStr <= r.end);
+        return found ? found.id : 'm0';
       }
 
       function findCycle(dateStr) {
@@ -395,8 +404,8 @@
 
       function buildAllDays() {
         const days = [];
-        const start = new Date(2026, 11, 20);
-        const end = new Date(2027, 11, 20);
+        const start = new Date(2026, 11, 17); // 2026-12-17 (四)
+        const end = new Date(2027, 11, 20);   // 2027-12-20 (一)
         for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
           const dateStr = formatDate(dt);
           const dow = dt.getDay();
@@ -422,8 +431,8 @@
       // 狀態
       let records = loadRecords();
       let viewMode = 'list';          // 'list' | 'calendar'
-      let activeFilter = 'all';       // 清單模式用 ('all' | 'm1'..'m12')
-      let calendarRangeId = 'm1';     // 月曆模式用 ('m1'..'m12')
+      let activeFilter = 'all';       // 清單模式用 ('all' | 'm0'..'m12')
+      let calendarRangeId = 'm1';     // 月曆模式預設顯示 12/21–1/20 ('m0'..'m12')
       let activeCycleId = null;       // 點擊頂端週期卡片篩選
       let selectedSingleDate = '';    // 單一日期
       let dashboardOpen = true;
@@ -544,7 +553,7 @@
         });
       }
 
-      // 20-20 區間膠囊
+      // 21-20 區間膠囊
       function renderMonthFilters() {
         const bar = document.getElementById('monthFilterBar');
         bar.innerHTML = '';
@@ -608,7 +617,7 @@
         }
         const m = MONTH_FILTERS.find(item => item.id === activeFilter) || MONTH_FILTERS[0];
         el.textContent = m.id === 'all'
-          ? '顯示：全部日期（2026/12/20 – 2027/12/20）'
+          ? '顯示：全部日期（2026/12/17 – 2027/12/20）'
           : `區間：${m.label}`;
       }
 
@@ -639,7 +648,7 @@
         updateRangeLabel();
       }
 
-      // 渲染 20-20 月曆格子表
+      // 渲染 21-20 月曆格子表
       function renderCalendarView() {
         const rangeIdx = RANGE_LIST.findIndex(r => r.id === calendarRangeId);
         const safeIdx = rangeIdx >= 0 ? rangeIdx : 0;
@@ -812,7 +821,7 @@
         if (visibleDays.length === 0) {
           listEl.innerHTML = `
             <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
-              此日期不在 2026/12/20 – 2027/12/20 班表範圍內
+              此日期不在 2026/12/17 – 2027/12/20 班表範圍內
             </div>
           `;
           return;
