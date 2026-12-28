@@ -180,20 +180,21 @@
       color: var(--text);
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
-    .date-picker {
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 5px 8px;
-      font-size: 12px;
-      color: var(--text);
-      background: #fff;
-      -webkit-appearance: none;
-      appearance: none;
-      height: 32px;
-      width: 112px;
-      flex-shrink: 1;
-      min-width: 0;
-    }
+    .btn-sm#dateBtn, .btn-sm#todayBtn { height: 32px; }
+
+    /* 選日期視窗 */
+    .dp { grid-column: 1 / -1; }
+    .dp-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .dp-nav .btn-sm { min-width: 48px; height: 40px; }
+    .dp-nav select { flex: 1; height: 40px; font-size: 16px; font-weight: 700; text-align: center; text-align-last: center; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); }
+    .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .dp-day { height: 42px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font-size: 15px; font-weight: 700; }
+    .dp-day.red { color: var(--danger); }
+    .dp-day.today { border: 2px solid var(--primary); }
+    .dp-day.active { background: var(--primary); color: #fff; }
+    .dp-day:disabled { opacity: 0.25; }
+    .dp-close { width: 100%; height: 44px; margin-top: 10px; }
+    .day-card.focused, .cal-cell.focused { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
 
     /* Range Pills */
     .pills-row {
@@ -424,7 +425,7 @@
       <button class="view-btn" id="calModeBtn">📅 月曆檢視</button>
     </div>
     <button class="btn-sm primary" id="todayBtn" style="margin-left:auto">今天</button>
-    <input type="date" class="date-picker" aria-label="跳到日期" id="datePicker" min="2026-12-21" max="2028-01-16" />
+    <button class="btn-sm" id="dateBtn">📅 選日期</button>
   </div>
 
   <div class="pills-row" id="pillsRow"></div>
@@ -556,7 +557,8 @@ let state = {
   filterMode: 'ALL', // 'ALL' | 'RANGE' | 'PERIOD'
   selectedPeriod: getPeriodForDate(TODAY).id,
   calRangeIdx: 0,
-  dashCollapsed: false
+  dashCollapsed: false,
+  focusDate: null // 使用者用「選日期」或「今天」跳到的日期
 };
 
 function loadState() {
@@ -624,7 +626,7 @@ function renderDashboard() {
   const ar = state.filterMode === 'RANGE' && RANGES.find(x => x.id === state.selectedRange);
   document.getElementById('activePeriodText').textContent = ar
     ? `班表：${slash(ar.start)}–${slash(ar.end.slice(5))}`
-    : `${state.filterMode === 'PERIOD' ? '篩選' : '本期'}：${ap.name} (${slash(ap.start)}–${slash(ap.end.slice(5))})`;
+    : `${state.filterMode === 'PERIOD' ? '篩選' : (ap.id === getPeriodForDate(TODAY).id ? '本期' : '週期')}：${ap.name} (${slash(ap.start)}–${slash(ap.end.slice(5))})`;
 }
 
 function setViewMode(mode) {
@@ -634,6 +636,7 @@ function setViewMode(mode) {
 }
 
 function renderAll() {
+  if (!state.focusDate) document.getElementById('dateBtn').textContent = '📅 選日期';
   renderDashboard();
   renderPills();
   renderMain();
@@ -642,10 +645,12 @@ function renderAll() {
 function showAll() {
   state.filterMode = 'ALL';
   state.selectedRange = 'ALL';
+  state.focusDate = null;
   state.selectedPeriod = getPeriodForDate(TODAY).id;
 }
 
 function selectRangeIdx(idx) {
+  state.focusDate = null;
   state.filterMode = 'RANGE';
   state.calRangeIdx = idx;
   state.selectedRange = RANGES[idx].id;
@@ -658,6 +663,7 @@ function focusPeriod(pid) {
     showAll();
   } else {
     state.filterMode = 'PERIOD';
+    state.focusDate = null;
     state.selectedPeriod = pid;
   }
   renderAll();
@@ -731,7 +737,7 @@ function renderList() {
     const dateClass = isSun || holName ? 'sun' : (isSat ? 'sat' : '');
 
     html += `
-      <div class="day-card ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''}" id="day-${ds}">
+      <div class="day-card ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" id="day-${ds}">
         <div class="day-left">
           <div class="day-date-row">
             <span class="day-date ${dateClass}">${ds.replace(/-/g,'/')} (${WEEKDAYS[dow]})</span>
@@ -798,7 +804,7 @@ function renderCalendar() {
     else if (val.startsWith('ANNUAL')) stClass = 'st-annual';
 
     html += `
-      <div class="cal-cell ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''}" onclick="${isSun ? '' : `openModal('${ds}')`}">
+      <div class="cal-cell ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" onclick="${isSun ? '' : `openModal('${ds}')`}">
         <div>
           <div class="cal-cell-num" style="color:${isSun || holName ? 'var(--danger)' : (dow === 6 ? 'var(--warn)' : 'var(--text)')}">${cur.getMonth()+1}/${cur.getDate()}</div>
           ${holName ? `<div class="cal-cell-hol">${holName}</div>` : ''}
@@ -868,36 +874,73 @@ document.getElementById('listModeBtn').addEventListener('click', () => {
 });
 
 document.getElementById('calModeBtn').addEventListener('click', () => {
-  // 月曆預設顯示四週工時期別（今天所在的那一期）；已選期別或 21–20 區間則沿用
+  // 月曆預設顯示四週工時期別（剛選的日期或今天所在的那一期）；已選期別或 21–20 區間則沿用
   if (state.filterMode === 'ALL') {
     state.filterMode = 'PERIOD';
-    state.selectedPeriod = getPeriodForDate(TODAY).id;
+    state.selectedPeriod = getPeriodForDate(state.focusDate || TODAY).id;
   }
   setViewMode('cal');
   renderAll();
 });
 
+// 跳到指定日期，並維持目前的檢視（清單或月曆）
 function jumpTo(ds) {
   showAll();
-  setViewMode('list');
+  state.focusDate = ds;
+  state.selectedPeriod = getPeriodForDate(ds).id;
+  if (state.viewMode === 'cal') state.filterMode = 'PERIOD';
   renderAll();
+  document.getElementById('dateBtn').textContent = `📅 ${ds.slice(5).split('-').map(Number).join('/')}`;
   const el = document.getElementById(`day-${ds}`);
-  if (el) {
-    // 扣掉頂端固定列高度，避免日期被遮住
-    const head = document.querySelector('.sticky-header').offsetHeight;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - head - 12, behavior: 'smooth' });
-  }
+  // 扣掉頂端固定列高度，避免日期被遮住
+  const head = document.querySelector('.sticky-header').offsetHeight;
+  window.scrollTo(0, el ? el.getBoundingClientRect().top + window.scrollY - head - 12 : 0);
 }
 
-// iPhone 的日期欄沒有值時會是空白，所以預先填入日期
-const picker = document.getElementById('datePicker');
-const startDay = TODAY < picker.min ? picker.min : (TODAY > picker.max ? picker.max : TODAY);
-picker.value = startDay;
-picker.addEventListener('change', () => { if (picker.value) jumpTo(picker.value); });
-document.getElementById('todayBtn').addEventListener('click', () => {
-  picker.value = startDay;
-  jumpTo(startDay);
-});
+// 自製選日期視窗：點日期後才關閉並跳轉，不使用 iPhone 內建日期選單
+const MIN_DAY = PERIODS[0].start;
+const MAX_DAY = PERIODS[PERIODS.length - 1].end;
+const MONTHS = [];
+for (let y = 2026, m = 12; `${y}-${String(m).padStart(2, '0')}` <= MAX_DAY.slice(0, 7); m === 12 ? (y++, m = 1) : m++) {
+  MONTHS.push(`${y}-${String(m).padStart(2, '0')}`);
+}
+const START_DAY = TODAY < MIN_DAY ? MIN_DAY : (TODAY > MAX_DAY ? MAX_DAY : TODAY);
+
+function openDatePicker(month) {
+  const picked = state.focusDate || START_DAY;
+  const ym = month || picked.slice(0, 7);
+  const i = MONTHS.indexOf(ym);
+  const first = parseDate(`${ym}-01`);
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  let cells = WEEKDAYS.map(w => `<div class="cal-dow">${w}</div>`).join('') + '<div></div>'.repeat(first.getDay());
+  for (let d = 1; d <= days; d++) {
+    const ds = `${ym}-${String(d).padStart(2, '0')}`;
+    const red = HOLIDAYS[ds] || parseDate(ds).getDay() === 0;
+    cells += `<button class="dp-day ${red ? 'red' : ''} ${ds === TODAY ? 'today' : ''} ${ds === state.focusDate ? 'active' : ''}" ${ds < MIN_DAY || ds > MAX_DAY ? 'disabled' : ''} onclick="pickDate('${ds}')">${d}</button>`;
+  }
+  document.getElementById('modalTitle').textContent = '選擇日期';
+  document.getElementById('modalOpts').innerHTML = `
+    <div class="dp">
+      <div class="dp-nav">
+        <button class="btn-sm" ${i === 0 ? 'disabled' : ''} onclick="openDatePicker('${MONTHS[i - 1]}')">◀</button>
+        <select aria-label="月份" onchange="openDatePicker(this.value)">
+          ${MONTHS.map(x => `<option value="${x}" ${x === ym ? 'selected' : ''}>${x.slice(0, 4)}年${Number(x.slice(5))}月</option>`).join('')}
+        </select>
+        <button class="btn-sm" ${i === MONTHS.length - 1 ? 'disabled' : ''} onclick="openDatePicker('${MONTHS[i + 1]}')">▶</button>
+      </div>
+      <div class="dp-grid">${cells}</div>
+      <button class="btn-sm dp-close" onclick="closeModal()">關閉</button>
+    </div>`;
+  document.getElementById('modalBackdrop').classList.add('open');
+}
+
+function pickDate(ds) {
+  closeModal();
+  jumpTo(ds);
+}
+
+document.getElementById('dateBtn').addEventListener('click', () => openDatePicker());
+document.getElementById('todayBtn').addEventListener('click', () => jumpTo(START_DAY));
 
 document.getElementById('resetBtn').addEventListener('click', () => {
   document.getElementById('modalTitle').textContent = '確定要清除所有排假紀錄嗎？此動作無法復原。';
