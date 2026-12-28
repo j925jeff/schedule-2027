@@ -23,7 +23,8 @@
       --ok-bg: #dcfce7;
       --border: #e2e8f0;
       --sunday-bg: #f1f5f9;
-      --holiday-bg: #fff1f2;
+      --holiday-bg: #fed3d7;
+      --holiday-text: #b91c1c;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -251,16 +252,16 @@
       gap: 8px;
     }
     .day-card.sunday { background: var(--sunday-bg); }
-    .day-card.holiday { background: var(--holiday-bg); border-color: #fecdd3; }
+    .day-card.holiday { background: var(--holiday-bg); border-color: #fda4af; }
     .day-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .day-date-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .day-date { font-size: 14px; font-weight: 800; }
-    .day-date.sun, .day-date.hol { color: var(--danger); }
+    .day-date.sun, .day-date.hol { color: var(--holiday-text); }
     .hol-badge {
       font-size: 11px;
       font-weight: 700;
-      color: var(--danger);
-      background: #ffe4e6;
+      color: var(--holiday-text);
+      background: #fff;
       padding: 1px 6px;
       border-radius: 6px;
       white-space: nowrap;
@@ -349,9 +350,9 @@
     }
     .cal-cell.empty { background: transparent; border: none; cursor: default; }
     .cal-cell.sunday { background: var(--sunday-bg); cursor: not-allowed; }
-    .cal-cell.holiday { background: var(--holiday-bg); border-color: #fecdd3; }
+    .cal-cell.holiday { background: var(--holiday-bg); border-color: #fda4af; }
     .cal-cell-num { font-size: 12px; font-weight: 800; }
-    .cal-cell-hol { font-size: 9px; color: var(--danger); font-weight: 700; line-height: 1.1; }
+    .cal-cell-hol { font-size: 9px; color: var(--holiday-text); font-weight: 700; line-height: 1.1; }
     .cal-cell-status {
       font-size: 10px;
       font-weight: 700;
@@ -366,7 +367,7 @@
     .st-sun { background: var(--ok-bg); color: var(--ok); }
 
     /* 選日期視窗的國定假日：淡紅底紅字 */
-    .dp-day.hol { background: var(--holiday-bg); border-color: #fecdd3; color: var(--danger); }
+    .dp-day.hol { background: var(--holiday-bg); border-color: #fda4af; color: var(--holiday-text); }
     .dp-day.hol.active { background: var(--primary); color: #fff; }
 
     /* Modal */
@@ -808,7 +809,7 @@ function renderCalendar() {
     html += `
       <div class="cal-cell ${isSun ? 'sunday' : ''} ${isSun || dow === 6 || holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" onclick="${isSun ? '' : `openModal('${ds}')`}">
         <div>
-          <div class="cal-cell-num" style="color:${isSun || dow === 6 || holName ? 'var(--danger)' : 'var(--text)'}">${cur.getMonth()+1}/${cur.getDate()}</div>
+          <div class="cal-cell-num" style="color:${isSun || dow === 6 || holName ? 'var(--holiday-text)' : 'var(--text)'}">${cur.getMonth()+1}/${cur.getDate()}</div>
           ${holName ? `<div class="cal-cell-hol">${holName}</div>` : ''}
         </div>
         ${isSun
