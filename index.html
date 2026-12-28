@@ -72,6 +72,7 @@
       flex-shrink: 0;
     }
     .title-text {
+      overflow: hidden;
       flex: 1;
       min-width: 0;
     }
@@ -186,6 +187,11 @@
       font-size: 12px;
       color: var(--text);
       background: #fff;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 32px;
+      width: 112px;
+      flex-shrink: 1;
       min-width: 0;
     }
 
@@ -400,13 +406,13 @@
     <div class="title-group">
       <div class="badge-27">27</div>
       <div class="title-text">
-        <h1>2027 排班與四週工時</h1>
+        <h1>2027 排班</h1>
         <p id="activePeriodText">週期：跨年檔 (2026/12/21–2027/01/17)</p>
       </div>
     </div>
     <div class="header-actions">
-      <button class="btn-sm primary" id="toggleDashBtn">收合看板</button>
-      <button class="btn-sm danger" id="resetBtn">重設資料</button>
+      <button class="btn-sm primary" id="toggleDashBtn">收合</button>
+      <button class="btn-sm danger" id="resetBtn">重設</button>
     </div>
   </div>
 
@@ -417,7 +423,8 @@
       <button class="view-btn active" id="listModeBtn">清單模式</button>
       <button class="view-btn" id="calModeBtn">📅 月曆檢視</button>
     </div>
-    <input type="date" class="date-picker" id="datePicker" min="2026-12-21" max="2028-01-16" />
+    <button class="btn-sm primary" id="todayBtn" style="margin-left:auto">今天</button>
+    <input type="date" class="date-picker" aria-label="跳到日期" id="datePicker" min="2026-12-21" max="2028-01-16" />
   </div>
 
   <div class="pills-row" id="pillsRow"></div>
@@ -584,7 +591,7 @@ function saveState() {
 function renderDashboard() {
   const grid = document.getElementById('dashboardGrid');
   grid.classList.toggle('collapsed', state.dashCollapsed);
-  document.getElementById('toggleDashBtn').textContent = state.dashCollapsed ? '展開看板' : '收合看板';
+  document.getElementById('toggleDashBtn').textContent = state.dashCollapsed ? '展開' : '收合';
 
   grid.innerHTML = PERIODS.map(p => {
     let used = 0, annual = 0;
@@ -616,8 +623,8 @@ function renderDashboard() {
   const ap = PERIODS[state.selectedPeriod];
   const ar = state.filterMode === 'RANGE' && RANGES.find(x => x.id === state.selectedRange);
   document.getElementById('activePeriodText').textContent = ar
-    ? `班表：${slash(ar.start)}–${slash(ar.end)}`
-    : `${state.filterMode === 'PERIOD' ? '篩選' : '本期'}：${ap.name} (${slash(ap.start)}–${slash(ap.end)})`;
+    ? `班表：${slash(ar.start)}–${slash(ar.end.slice(5))}`
+    : `${state.filterMode === 'PERIOD' ? '篩選' : '本期'}：${ap.name} (${slash(ap.start)}–${slash(ap.end.slice(5))})`;
 }
 
 function setViewMode(mode) {
@@ -644,14 +651,14 @@ function selectRangeIdx(idx) {
   state.selectedRange = RANGES[idx].id;
 }
 
-// 點擊頂端 14 期看板：直接切換清單顯示該期 28 天
+// 點擊頂端 14 期看板：以目前的檢視（清單或月曆）顯示該期 28 天
 function focusPeriod(pid) {
-  if (state.filterMode === 'PERIOD' && state.selectedPeriod === pid) {
+  // 清單模式再點一次同一期可取消篩選；月曆一定要有一段區間，所以維持選取
+  if (state.viewMode === 'list' && state.filterMode === 'PERIOD' && state.selectedPeriod === pid) {
     showAll();
   } else {
     state.filterMode = 'PERIOD';
     state.selectedPeriod = pid;
-    setViewMode('list');
   }
   renderAll();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -755,16 +762,21 @@ function renderList() {
 }
 
 function renderCalendar() {
-  const r = RANGES[state.calRangeIdx];
+  const byPeriod = state.filterMode === 'PERIOD';
+  const items = byPeriod ? PERIODS : RANGES;
+  const idx = byPeriod ? state.selectedPeriod : state.calRangeIdx;
+  const r = items[idx];
+  const md = str => str.slice(5).split('-').map(Number).join('/');
+  const title = byPeriod ? `${r.name} ${md(r.start)}–${md(r.end)}` : r.label;
   const s = parseDate(r.start);
   const e = parseDate(r.end);
   const firstDow = s.getDay();
 
   let html = `
     <div class="cal-nav">
-      <button class="btn-sm" ${state.calRangeIdx === 0 ? 'disabled' : ''} onclick="shiftCal(-1)">◀ 上一期</button>
-      <div class="cal-title">${r.label}</div>
-      <button class="btn-sm" ${state.calRangeIdx === RANGES.length - 1 ? 'disabled' : ''} onclick="shiftCal(1)">下一期 ▶</button>
+      <button class="btn-sm" ${idx === 0 ? 'disabled' : ''} onclick="shiftCal(-1)">◀ 上一期</button>
+      <div class="cal-title">${title}</div>
+      <button class="btn-sm" ${idx === items.length - 1 ? 'disabled' : ''} onclick="shiftCal(1)">下一期 ▶</button>
     </div>
     <div class="cal-grid">
       ${WEEKDAYS.map(w => `<div class="cal-dow">${w}</div>`).join('')}
@@ -804,6 +816,14 @@ function renderCalendar() {
 }
 
 function shiftCal(delta) {
+  if (state.filterMode === 'PERIOD') {
+    const pid = state.selectedPeriod + delta;
+    if (pid >= 0 && pid < PERIODS.length) {
+      state.selectedPeriod = pid;
+      renderAll();
+    }
+    return;
+  }
   const next = state.calRangeIdx + delta;
   if (next >= 0 && next < RANGES.length) {
     selectRangeIdx(next);
@@ -848,19 +868,16 @@ document.getElementById('listModeBtn').addEventListener('click', () => {
 });
 
 document.getElementById('calModeBtn').addEventListener('click', () => {
-  // 尚未選區間時，跳到目前週期（或今天）所在的區間
-  if (state.filterMode !== 'RANGE') {
-    const target = state.filterMode === 'PERIOD' ? PERIODS[state.selectedPeriod].start : TODAY;
-    const idx = RANGES.findIndex(x => target >= x.start && target <= x.end);
+  // 已選四週期別或區間就沿用；顯示「全部」時，跳到今天所在的區間
+  if (state.filterMode === 'ALL') {
+    const idx = RANGES.findIndex(x => TODAY >= x.start && TODAY <= x.end);
     selectRangeIdx(idx < 0 ? 0 : idx);
   }
   setViewMode('cal');
   renderAll();
 });
 
-document.getElementById('datePicker').addEventListener('change', e => {
-  const ds = e.target.value;
-  if (!ds) return;
+function jumpTo(ds) {
   showAll();
   setViewMode('list');
   renderAll();
@@ -870,6 +887,16 @@ document.getElementById('datePicker').addEventListener('change', e => {
     const head = document.querySelector('.sticky-header').offsetHeight;
     window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - head - 12, behavior: 'smooth' });
   }
+}
+
+// iPhone 的日期欄沒有值時會是空白，所以預先填入日期
+const picker = document.getElementById('datePicker');
+const startDay = TODAY < picker.min ? picker.min : (TODAY > picker.max ? picker.max : TODAY);
+picker.value = startDay;
+picker.addEventListener('change', () => { if (picker.value) jumpTo(picker.value); });
+document.getElementById('todayBtn').addEventListener('click', () => {
+  picker.value = startDay;
+  jumpTo(startDay);
 });
 
 document.getElementById('resetBtn').addEventListener('click', () => {
