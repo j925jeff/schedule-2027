@@ -2,984 +2,764 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>2027 排班與四週工時</title>
-
-  <!-- iPhone Safari 加入主畫面 PWA 設定 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="2027 排班" />
-  <meta name="theme-color" content="#0f766e" />
-
-  <!-- 載入 Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"PingFang TC"', '"Microsoft JhengHei"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              DEFAULT: '#0f766e',
-              light: '#ccfbf1',
-              dark: '#115e59',
-            }
-          }
-        }
-      }
-    };
-  </script>
-
+  <meta name="apple-mobile-web-app-title" content="2027排班" />
+  <title>2027 排班與四週工時</title>
   <style>
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    body {
-      padding-bottom: env(safe-area-inset-bottom, 24px);
-      -webkit-tap-highlight-color: transparent;
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #0f766e;
+      --primary-light: #ccfbf1;
+      --danger: #dc2626;
+      --danger-bg: #fee2e2;
+      --warn: #d97706;
+      --warn-bg: #fef3c7;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --border: #e2e8f0;
+      --sunday-bg: #f1f5f9;
+      --holiday-bg: #fff1f2;
     }
-    .safe-top { padding-top: env(safe-area-inset-top, 0px); }
-    .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 12px); }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 40px;
+    }
+    .sticky-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px 8px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .badge-27 {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .title-text h1 {
+      margin: 0;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .title-text p {
+      margin: 0;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .btn-sm {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-sm.primary { color: var(--primary); border-color: #99f6e4; background: #f0fdfa; }
+    .btn-sm.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
 
-    /* 14 期看板：手機 7 欄 × 2 列（全部一次顯示不截斷） */
-    .cycle-grid {
+    /* 14 Periods Dashboard */
+    .dashboard-grid {
       display: grid;
-      grid-template-columns: repeat(7, minmax(0, 1fr));
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .dashboard-grid.collapsed { display: none; }
+    .p-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 2px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .p-card.active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1.5px var(--primary);
+      background: #f0fdfa;
+    }
+    .p-name { font-size: 11px; font-weight: 800; color: var(--text); }
+    .p-used { font-size: 10px; color: var(--muted); margin-top: 1px; }
+    .p-rem {
+      font-size: 10px;
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 1px 2px;
+      margin: 2px auto 1px;
+      display: inline-block;
+      min-width: 30px;
+    }
+    .rem-ok { background: var(--ok-bg); color: var(--ok); }
+    .rem-warn { background: var(--warn-bg); color: var(--warn); }
+    .rem-neg { background: var(--danger-bg); color: var(--danger); }
+    .p-annual { font-size: 10px; color: var(--muted); }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .view-toggle {
+      display: inline-flex;
+      background: #e2e8f0;
+      border-radius: 10px;
+      padding: 2px;
+    }
+    .view-btn {
+      border: none;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .view-btn.active {
+      background: #fff;
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .date-picker {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      color: var(--text);
+      background: #fff;
+    }
+
+    /* Range Pills */
+    .pills-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .pills-row::-webkit-scrollbar { display: none; }
+    .pill {
+      white-space: nowrap;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* Main Content */
+    .container { padding: 10px 12px; max-width: 720px; margin: 0 auto; }
+    .day-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .day-card.sunday { background: var(--sunday-bg); }
+    .day-card.holiday { background: var(--holiday-bg); border-color: #fecdd3; }
+    .day-left { display: flex; flex-direction: column; gap: 2px; }
+    .day-date-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .day-date { font-size: 15px; font-weight: 800; }
+    .day-date.sun, .day-date.hol { color: var(--danger); }
+    .day-date.sat { color: var(--warn); }
+    .hol-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--danger);
+      background: #ffe4e6;
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+    .day-period { font-size: 11px; color: var(--muted); }
+    .day-right { display: flex; align-items: center; gap: 6px; }
+    .status-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      color: var(--ok);
+      white-space: nowrap;
+    }
+    .status-select {
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+    }
+    .lock-badge {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      background: #e2e8f0;
+      padding: 6px 10px;
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+    .period-divider {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 12px 0;
+      color: var(--danger);
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .period-divider::before,
+    .period-divider::after {
+      content: "";
+      flex: 1;
+      height: 2px;
+      background: var(--danger);
+      border-radius: 2px;
+    }
+
+    /* Calendar View */
+    .cal-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      background: #fff;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .cal-title { font-size: 15px; font-weight: 800; }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
       gap: 4px;
     }
-    @media (max-width: 480px) {
-      .cycle-grid {
-        grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 3px;
-      }
+    .cal-dow {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 4px 0;
     }
+    .cal-cell {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      min-height: 68px;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+    .cal-cell.empty { background: transparent; border: none; cursor: default; }
+    .cal-cell.sunday { background: var(--sunday-bg); cursor: not-allowed; }
+    .cal-cell.holiday { background: var(--holiday-bg); border-color: #fecdd3; }
+    .cal-cell-num { font-size: 12px; font-weight: 800; }
+    .cal-cell-hol { font-size: 9px; color: var(--danger); font-weight: 700; line-height: 1.1; }
+    .cal-cell-status {
+      font-size: 10px;
+      font-weight: 700;
+      text-align: center;
+      border-radius: 4px;
+      padding: 2px;
+      margin-top: 2px;
+    }
+    .st-off { background: var(--ok-bg); color: var(--ok); }
+    .st-half { background: #e0f2fe; color: #0369a1; }
+    .st-annual { background: #f3e8ff; color: #7e22ce; }
+    .st-sun { color: var(--muted); font-size: 9px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 200;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      background: #fff;
+      width: 100%;
+      max-width: 500px;
+      border-radius: 16px 16px 0 0;
+      padding: 16px;
+    }
+    .modal-title { font-size: 16px; font-weight: 800; margin: 0 0 12px; }
+    .modal-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .modal-opt {
+      border: 1px solid var(--border);
+      background: #fff;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .modal-opt.active { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased min-h-screen">
+<body>
 
-  <!-- 頂端凍結區 -->
-  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm safe-top">
-    <div class="max-w-3xl mx-auto">
-
-      <!-- 標題列與工具按鈕 -->
-      <div class="flex items-center justify-between px-3 py-2 border-b border-slate-100 gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <div class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm">
-            27
-          </div>
-          <div class="min-w-0">
-            <h1 class="text-sm font-bold text-slate-900 truncate leading-tight">2027 排班與四週工時</h1>
-            <p id="currentRangeLabel" class="text-[11px] text-slate-500 truncate">顯示：全部日期（2026/12/21 – 2027/12/20）</p>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-1 shrink-0">
-          <button
-            id="btnToggleDashboard"
-            type="button"
-            class="px-2 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 text-[11px] font-semibold transition active:scale-95"
-          >
-            收合看板
-          </button>
-          <button
-            id="btnReset"
-            type="button"
-            class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-semibold transition active:scale-95"
-          >
-            重設資料
-          </button>
-        </div>
+<div class="sticky-header">
+  <div class="top-bar">
+    <div class="title-group">
+      <div class="badge-27">27</div>
+      <div class="title-text">
+        <h1>2027 排班與四週工時</h1>
+        <p id="activePeriodText">週期：跨年檔 (2026/12/21–2027/01/17)</p>
       </div>
-
-      <!-- 14 期總覽看板（7欄×2列全顯示） -->
-      <div id="dashboardWrapper" class="px-2 py-2 bg-slate-50/90 border-b border-slate-200/80">
-        <div id="cycleDashboard" class="cycle-grid">
-          <!-- 由 JS 動態產生 14 張週期卡片 -->
-        </div>
-      </div>
-
-      <!-- 檢視切換 ＋ 21-20 班表區間篩選列 ＋ 單一日期選擇器 -->
-      <div class="bg-white px-3 py-2 flex flex-col gap-2">
-        <div class="flex items-center justify-between gap-2">
-          <!-- 清單模式 / 月曆檢視 切換按鈕 -->
-          <div class="inline-flex rounded-lg bg-slate-100 p-0.5 shrink-0">
-            <button
-              id="btnModeList"
-              type="button"
-              class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-95 bg-white text-slate-900 shadow-sm"
-            >
-              清單模式
-            </button>
-            <button
-              id="btnModeCalendar"
-              type="button"
-              class="px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-95 text-slate-600 hover:text-slate-900"
-            >
-              📅 月曆檢視
-            </button>
-          </div>
-
-          <!-- 單一日期選擇器 -->
-          <div class="flex items-center gap-1 shrink-0">
-            <input
-              id="singleDatePicker"
-              type="date"
-              min="2026-12-21"
-              max="2027-12-20"
-              aria-label="選擇單一日期"
-              class="h-8 w-[124px] rounded-lg border border-slate-300 bg-slate-50 px-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/30"
-            />
-            <button
-              id="btnClearDate"
-              type="button"
-              class="hidden h-8 w-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-bold flex items-center justify-center active:scale-95 transition"
-              title="清除單日篩選"
-              aria-label="清除單日篩選"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-
-        <!-- 21-20 區間膠囊 -->
-        <div id="monthFilterBar" class="flex overflow-x-auto no-scrollbar gap-1.5 min-w-0">
-          <!-- 由 JS 動態產生月份膠囊 -->
-        </div>
-      </div>
-
     </div>
-  </header>
+    <div class="header-actions">
+      <button class="btn-sm primary" id="toggleDashBtn">收合看板</button>
+      <button class="btn-sm danger" id="resetBtn">重設資料</button>
+    </div>
+  </div>
 
-  <!-- 主要內容區 -->
-  <main class="max-w-3xl mx-auto px-3 py-3 space-y-2 pb-16">
+  <div class="dashboard-grid" id="dashboardGrid"></div>
 
-    <!-- 21-20 月曆檢視區（含上一期／下一期箭頭按鈕） -->
-    <section id="calendarView" class="hidden space-y-2">
-      <!-- 左右翻月導覽列 -->
-      <div class="bg-white rounded-xl border border-slate-200 px-2.5 py-2 flex items-center justify-between gap-2 shadow-sm">
-        <button
-          id="btnPrevRange"
-          type="button"
-          class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none text-slate-700 text-xs font-bold transition active:scale-95 shrink-0"
-        >
-          ◀ 上一期
-        </button>
+  <div class="toolbar">
+    <div class="view-toggle">
+      <button class="view-btn active" id="listModeBtn">清單模式</button>
+      <button class="view-btn" id="calModeBtn">📅 月曆檢視</button>
+    </div>
+    <input type="date" class="date-picker" id="datePicker" min="2026-12-21" max="2027-12-20" />
+  </div>
 
-        <div class="text-center min-w-0">
-          <div id="calendarRangeTitle" class="text-sm font-extrabold text-slate-900 truncate">12/21 – 1/20</div>
-          <div class="text-[10px] text-slate-500">點格子可修改假別 · 紅底線為週期結束日</div>
-        </div>
+  <div class="pills-row" id="pillsRow"></div>
+</div>
 
-        <button
-          id="btnNextRange"
-          type="button"
-          class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none text-slate-700 text-xs font-bold transition active:scale-95 shrink-0"
-        >
-          下一期 ▶
-        </button>
+<div class="container" id="mainContainer"></div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-sheet">
+    <h3 class="modal-title" id="modalTitle">選擇假別</h3>
+    <div class="modal-opts" id="modalOpts"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'tucheng_schedule_2027_v4';
+
+// 2026/12/21 ~ 2027/12/25 台灣國定假日（含 4+1 新增假日）
+const HOLIDAYS = {
+  '2026-12-25': '行憲紀念日',
+  '2027-01-01': '元旦',
+  '2027-02-05': '除夕',
+  '2027-02-06': '初一',
+  '2027-02-07': '初二',
+  '2027-02-08': '初三',
+  '2027-02-28': '和平紀念日',
+  '2027-04-04': '兒童節',
+  '2027-04-05': '清明節',
+  '2027-05-01': '勞動節',
+  '2027-06-09': '端午節',
+  '2027-09-15': '中秋節',
+  '2027-09-28': '教師節',
+  '2027-10-10': '國慶日',
+  '2027-10-25': '光復節',
+  '2027-12-25': '行憲紀念日'
+};
+
+const LEAVE_OPTIONS = [
+  { value: 'WORK', label: '上班 (未排)', short: '', offCost: 0, annualCost: 0 },
+  { value: 'OFF', label: '休 (扣 1 天)', short: '🟢 休', offCost: 1, annualCost: 0 },
+  { value: 'OFF_AM', label: 'AM休 (扣 0.5 天)', short: 'AM休', offCost: 0.5, annualCost: 0 },
+  { value: 'OFF_PM', label: 'PM休 (扣 0.5 天)', short: 'PM休', offCost: 0.5, annualCost: 0 },
+  { value: 'ANNUAL', label: '特休 (1 天)', short: '特休', offCost: 0, annualCost: 1 },
+  { value: 'ANNUAL_HALF', label: '特休 (0.5 天)', short: '特0.5', offCost: 0, annualCost: 0.5 }
+];
+
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+function parseDate(str) {
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function fmtDate(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+function addDays(dt, n) {
+  const res = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n);
+  return res;
+}
+
+// 14 Periods starting 2026/12/21 (Mon) -> 2027/01/17 (Sun)
+const PERIODS = [];
+const startCross = new Date(2026, 11, 21);
+for (let i = 0; i < 14; i++) {
+  const s = addDays(startCross, i * 28);
+  const e = addDays(s, 27);
+  let holCount = 0;
+  for (let d = 0; d < 28; d++) {
+    const cur = addDays(s, d);
+    if (HOLIDAYS[fmtDate(cur)]) holCount++;
+  }
+  PERIODS.push({
+    id: i,
+    shortName: i === 0 ? '跨年' : `${i}期`,
+    name: i === 0 ? '跨年檔' : `第${i}期`,
+    start: fmtDate(s),
+    end: fmtDate(e),
+    quota: 4 + holCount
+  });
+}
+
+function getPeriodForDate(dateStr) {
+  return PERIODS.find(p => dateStr >= p.start && dateStr <= p.end) || PERIODS[0];
+}
+
+// 12 Schedule Ranges: 21st to 20th
+const RANGES = [];
+for (let i = 0; i < 12; i++) {
+  const sYear = i === 0 ? 2026 : 2027;
+  const sMonth = i === 0 ? 11 : i - 1; // 0-indexed
+  const eYear = 2027;
+  const eMonth = i;
+  const s = new Date(sYear, sMonth, 21);
+  const e = new Date(eYear, eMonth, 20);
+  RANGES.push({
+    id: `${sMonth + 1}-${eMonth + 1}`,
+    label: `${s.getMonth() + 1}/21–${e.getMonth() + 1}/20`,
+    start: fmtDate(s),
+    end: fmtDate(e)
+  });
+}
+
+let state = {
+  records: {},
+  viewMode: 'list',
+  selectedRange: 'ALL',
+  selectedPeriod: 0,
+  calRangeIdx: 0,
+  dashCollapsed: false
+};
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) state.records = JSON.parse(saved);
+  } catch (e) {}
+}
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
+}
+
+function renderDashboard() {
+  const grid = document.getElementById('dashboardGrid');
+  grid.classList.toggle('collapsed', state.dashCollapsed);
+  document.getElementById('toggleDashBtn').textContent = state.dashCollapsed ? '展開看板' : '收合看板';
+
+  grid.innerHTML = PERIODS.map(p => {
+    let used = 0, annual = 0;
+    let cur = parseDate(p.start);
+    const end = parseDate(p.end);
+    while (cur <= end) {
+      const ds = fmtDate(cur);
+      const val = state.records[ds];
+      if (val) {
+        const opt = LEAVE_OPTIONS.find(o => o.value === val);
+        if (opt) { used += opt.offCost; annual += opt.annualCost; }
+      }
+      cur = addDays(cur, 1);
+    }
+    const rem = Number((p.quota - used).toFixed(1));
+    const remClass = rem < 0 ? 'rem-neg' : (rem === 0 ? 'rem-ok' : 'rem-warn');
+    return `
+      <div class="p-card ${state.selectedPeriod === p.id ? 'active' : ''}" onclick="focusPeriod(${p.id})">
+        <div class="p-name">${p.shortName}</div>
+        <div class="p-used">休${used}</div>
+        <div class="p-rem ${remClass}">剩${rem}</div>
+        <div class="p-annual">特${annual}</div>
       </div>
+    `;
+  }).join('');
 
-      <!-- 7 欄月曆表格 -->
-      <div class="bg-white rounded-xl border border-slate-200 p-2 shadow-sm">
-        <div class="grid grid-cols-7 gap-1 mb-1.5 text-center text-[11px] font-bold">
-          <div class="text-slate-600 py-1">一</div>
-          <div class="text-slate-600 py-1">二</div>
-          <div class="text-slate-600 py-1">三</div>
-          <div class="text-slate-600 py-1">四</div>
-          <div class="text-slate-600 py-1">五</div>
-          <div class="text-amber-600 py-1">六</div>
-          <div class="text-rose-600 py-1">日</div>
+  const ap = PERIODS[state.selectedPeriod];
+  document.getElementById('activePeriodText').textContent = `週期：${ap.name} (${ap.start.replace(/-/g,'/')}–${ap.end.replace(/-/g,'/')})`;
+}
+
+function focusPeriod(pid) {
+  state.selectedPeriod = pid;
+  renderDashboard();
+}
+
+function renderPills() {
+  const row = document.getElementById('pillsRow');
+  const allBtn = `<button class="pill ${state.selectedRange === 'ALL' ? 'active' : ''}" onclick="selectRange('ALL')">全部</button>`;
+  const btns = RANGES.map((r, idx) =>
+    `<button class="pill ${state.selectedRange === r.id ? 'active' : ''}" onclick="selectRange('${r.id}', ${idx})">${r.label}</button>`
+  ).join('');
+  row.innerHTML = allBtn + btns;
+}
+
+function selectRange(id, idx) {
+  state.selectedRange = id;
+  if (typeof idx === 'number') state.calRangeIdx = idx;
+  renderPills();
+  renderMain();
+}
+
+function setLeave(dateStr, value) {
+  if (value === 'WORK') delete state.records[dateStr];
+  else state.records[dateStr] = value;
+  saveState();
+  renderDashboard();
+  renderMain();
+}
+
+function renderList() {
+  let startStr = '2026-12-21';
+  let endStr = '2027-12-20';
+  if (state.selectedRange !== 'ALL') {
+    const r = RANGES.find(x => x.id === state.selectedRange);
+    if (r) { startStr = r.start; endStr = r.end; }
+  }
+  let cur = parseDate(startStr);
+  const end = parseDate(endStr);
+  let html = '';
+
+  while (cur <= end) {
+    const ds = fmtDate(cur);
+    const dow = cur.getDay();
+    const isSun = dow === 0;
+    const isSat = dow === 6;
+    const holName = HOLIDAYS[ds];
+    const p = getPeriodForDate(ds);
+    const val = state.records[ds] || 'WORK';
+    const opt = LEAVE_OPTIONS.find(o => o.value === val) || LEAVE_OPTIONS[0];
+    const dateClass = isSun || holName ? 'sun' : (isSat ? 'sat' : '');
+
+    html += `
+      <div class="day-card ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''}" id="day-${ds}">
+        <div class="day-left">
+          <div class="day-date-row">
+            <span class="day-date ${dateClass}">${ds.replace(/-/g,'/')} (${WEEKDAYS[dow]})</span>
+            ${holName ? `<span class="hol-badge">${holName}</span>` : ''}
+          </div>
+          <div class="day-period">${p.name}</div>
         </div>
-        <div id="calendarGrid" class="grid grid-cols-7 gap-1">
-          <!-- 由 JS 動態產生 21-20 月曆格子 -->
+        <div class="day-right">
+          ${isSun
+            ? `<span class="lock-badge">🔒 週日固定休</span>`
+            : `
+              ${val !== 'WORK' ? `<span class="status-pill">${opt.short}</span>` : ''}
+              <select class="status-select" onchange="setLeave('${ds}', this.value)">
+                ${LEAVE_OPTIONS.map(o => `<option value="${o.value}" ${o.value === val ? 'selected' : ''}>${o.label}</option>`).join('')}
+              </select>
+            `
+          }
         </div>
       </div>
+    `;
 
-      <!-- 簡易圖例 -->
-      <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-slate-600 pt-1">
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-200 border border-emerald-400"></span>休(-1)</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-purple-200 border border-purple-400"></span>PM/AM(-0.5)</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-200 border border-amber-400"></span>特休</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-200 border border-sky-400"></span>補休</span>
-        <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>國定假日</span>
-        <span class="inline-flex items-center gap-1"><span class="w-3 h-0.5 bg-rose-500 inline-block"></span>本期結束日</span>
-      </div>
-    </section>
+    if (ds === p.end) {
+      html += `<div class="period-divider">✂️ 本期結束日 (${p.name})</div>`;
+    }
+    cur = addDays(cur, 1);
+  }
+  return html;
+}
 
-    <!-- 清單模式每日卡片 -->
-    <section id="dailyList" class="space-y-2">
-      <!-- 由 JS 動態產生每日卡片 -->
-    </section>
+function renderCalendar() {
+  const r = RANGES[state.calRangeIdx];
+  const s = parseDate(r.start);
+  const e = parseDate(r.end);
+  const firstDow = s.getDay();
 
-  </main>
+  let html = `
+    <div class="cal-nav">
+      <button class="btn-sm" ${state.calRangeIdx === 0 ? 'disabled' : ''} onclick="shiftCal(-1)">◀ 上一期</button>
+      <div class="cal-title">${r.label}</div>
+      <button class="btn-sm" ${state.calRangeIdx === RANGES.length - 1 ? 'disabled' : ''} onclick="shiftCal(1)">下一期 ▶</button>
+    </div>
+    <div class="cal-grid">
+      ${WEEKDAYS.map(w => `<div class="cal-dow">${w}</div>`).join('')}
+  `;
 
-  <!-- 月曆點選假別 Bottom-Sheet Modal -->
-  <div id="leaveSheetModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm">
-    <div id="leaveSheetBackdrop" class="absolute inset-0"></div>
-    <div class="relative w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl p-4 safe-bottom z-10 max-h-[80vh] flex flex-col">
-      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+  for (let i = 0; i < firstDow; i++) html += `<div class="cal-cell empty"></div>`;
+
+  let cur = new Date(s);
+  while (cur <= e) {
+    const ds = fmtDate(cur);
+    const dow = cur.getDay();
+    const isSun = dow === 0;
+    const holName = HOLIDAYS[ds];
+    const val = state.records[ds] || 'WORK';
+    const opt = LEAVE_OPTIONS.find(o => o.value === val) || LEAVE_OPTIONS[0];
+    let stClass = '';
+    if (val === 'OFF') stClass = 'st-off';
+    else if (val === 'OFF_AM' || val === 'OFF_PM') stClass = 'st-half';
+    else if (val.startsWith('ANNUAL')) stClass = 'st-annual';
+
+    html += `
+      <div class="cal-cell ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''}" onclick="${isSun ? '' : `openModal('${ds}')`}">
         <div>
-          <h2 id="sheetDateTitle" class="text-base font-extrabold text-slate-900">2027/01/01 (五)</h2>
-          <p id="sheetDateSub" class="text-[11px] text-slate-500">跨年檔 · 元旦</p>
+          <div class="cal-cell-num" style="color:${isSun || holName ? 'var(--danger)' : (dow === 6 ? 'var(--warn)' : 'var(--text)')}">${cur.getMonth()+1}/${cur.getDate()}</div>
+          ${holName ? `<div class="cal-cell-hol">${holName}</div>` : ''}
         </div>
-        <button
-          id="btnCloseSheet"
-          type="button"
-          class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold flex items-center justify-center active:scale-95 transition"
-          aria-label="關閉"
-        >
-          ✕
-        </button>
+        ${isSun
+          ? `<div class="cal-cell-status st-sun">固定休</div>`
+          : (val !== 'WORK' ? `<div class="cal-cell-status ${stClass}">${opt.short}</div>` : '')
+        }
       </div>
-      <div id="sheetOptionsGrid" class="grid grid-cols-3 gap-2 pt-3 overflow-y-auto">
-        <!-- 由 JS 動態產生假別按鈕 -->
-      </div>
-    </div>
-  </div>
-
-  <!-- Toast 提示 -->
-  <div
-    id="toast"
-    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap"
-  ></div>
-
-  <!-- 重設確認 Modal -->
-  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-4">
-      <h2 class="text-base font-bold text-slate-900">確定要重設全部資料嗎？</h2>
-      <p class="text-xs text-slate-600 leading-relaxed">
-        這會清除所有已填寫的假別紀錄，且無法復原。
-      </p>
-      <div class="flex items-center justify-end gap-2 pt-1">
-        <button
-          id="btnCancelReset"
-          type="button"
-          class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
-        >
-          取消
-        </button>
-        <button
-          id="btnConfirmReset"
-          type="button"
-          class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition"
-        >
-          確定重設
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    (function () {
-      'use strict';
-
-      const STORAGE_KEY = 'tucheng_schedule_2027_v4';
-
-      // 14 個四週工時週期定義（每期 28 天，皆為週一～週日，已預扣每期 4 個固定星期天，baseQuota = 4 + 國定假日）
-      const CYCLES = [
-        { id: 'c0',  name: '跨年檔', short: '跨年', start: '2026-12-21', end: '2027-01-17', holidays: 1, baseQuota: 5 },
-        { id: 'c1',  name: '第1期',  short: '1期',  start: '2027-01-18', end: '2027-02-14', holidays: 4, baseQuota: 8 },
-        { id: 'c2',  name: '第2期',  short: '2期',  start: '2027-02-15', end: '2027-03-14', holidays: 1, baseQuota: 5 },
-        { id: 'c3',  name: '第3期',  short: '3期',  start: '2027-03-15', end: '2027-04-11', holidays: 2, baseQuota: 6 },
-        { id: 'c4',  name: '第4期',  short: '4期',  start: '2027-04-12', end: '2027-05-09', holidays: 1, baseQuota: 5 },
-        { id: 'c5',  name: '第5期',  short: '5期',  start: '2027-05-10', end: '2027-06-06', holidays: 0, baseQuota: 4 },
-        { id: 'c6',  name: '第6期',  short: '6期',  start: '2027-06-07', end: '2027-07-04', holidays: 1, baseQuota: 5 },
-        { id: 'c7',  name: '第7期',  short: '7期',  start: '2027-07-05', end: '2027-08-01', holidays: 0, baseQuota: 4 },
-        { id: 'c8',  name: '第8期',  short: '8期',  start: '2027-08-02', end: '2027-08-29', holidays: 0, baseQuota: 4 },
-        { id: 'c9',  name: '第9期',  short: '9期',  start: '2027-08-30', end: '2027-09-26', holidays: 1, baseQuota: 5 },
-        { id: 'c10', name: '第10期', short: '10期', start: '2027-09-27', end: '2027-10-24', holidays: 1, baseQuota: 5 },
-        { id: 'c11', name: '第11期', short: '11期', start: '2027-10-25', end: '2027-11-21', holidays: 0, baseQuota: 4 },
-        { id: 'c12', name: '第12期', short: '12期', start: '2027-11-22', end: '2027-12-19', holidays: 0, baseQuota: 4 },
-        { id: 'c13', name: '第13期', short: '13期', start: '2027-12-20', end: '2028-01-16', holidays: 1, baseQuota: 5 }
-      ];
-
-      // 2027 年台灣國定假日
-      const HOLIDAY_MAP = {
-        '2027-01-01': '元旦',
-        '2027-02-04': '小年夜',
-        '2027-02-05': '除夕',
-        '2027-02-06': '初一',
-        '2027-02-07': '初二',
-        '2027-02-08': '初三',
-        '2027-02-09': '補假',
-        '2027-02-28': '和平紀念日',
-        '2027-04-04': '兒童節',
-        '2027-04-05': '清明節',
-        '2027-05-01': '勞動節',
-        '2027-06-09': '端午節',
-        '2027-09-15': '中秋節',
-        '2027-10-10': '國慶日',
-        '2028-01-01': '元旦'
-      };
-
-      // 12 個 21-20 班表區間（完整涵蓋 2026/12/21 ~ 2027/12/20）
-      const MONTH_FILTERS = [
-        { id: 'all', label: '全部',        start: '2026-12-21', end: '2027-12-20' },
-        { id: 'm1',  label: '12/21–1/20',  start: '2026-12-21', end: '2027-01-20' },
-        { id: 'm2',  label: '1/21–2/20',   start: '2027-01-21', end: '2027-02-20' },
-        { id: 'm3',  label: '2/21–3/20',   start: '2027-02-21', end: '2027-03-20' },
-        { id: 'm4',  label: '3/21–4/20',   start: '2027-03-21', end: '2027-04-20' },
-        { id: 'm5',  label: '4/21–5/20',   start: '2027-04-21', end: '2027-05-20' },
-        { id: 'm6',  label: '5/21–6/20',   start: '2027-05-21', end: '2027-06-20' },
-        { id: 'm7',  label: '6/21–7/20',   start: '2027-06-21', end: '2027-07-20' },
-        { id: 'm8',  label: '7/21–8/20',   start: '2027-07-21', end: '2027-08-20' },
-        { id: 'm9',  label: '8/21–9/20',   start: '2027-08-21', end: '2027-09-20' },
-        { id: 'm10', label: '9/21–10/20',  start: '2027-09-21', end: '2027-10-20' },
-        { id: 'm11', label: '10/21–11/20', start: '2027-10-21', end: '2027-11-20' },
-        { id: 'm12', label: '11/21–12/20', start: '2027-11-21', end: '2027-12-20' }
-      ];
-
-      // 供月曆左右翻期使用的區間列表（m1 ~ m12）
-      const RANGE_LIST = MONTH_FILTERS.filter(m => m.id !== 'all');
-
-      // 假別選單定義
-      const LEAVE_OPTIONS = [
-        { value: '', label: '上班', fullLabel: '上班（未排）' },
-        { value: '休', label: '休', fullLabel: '休（扣 1 天）' },
-        { value: 'PM', label: 'PM', fullLabel: 'PM（扣 0.5 天）' },
-        { value: 'AM', label: 'AM', fullLabel: 'AM（扣 0.5 天）' },
-        { value: '特', label: '特', fullLabel: '特（特休 +1）' },
-        { value: '補', label: '補', fullLabel: '補休' },
-        { value: '病/生', label: '病/生', fullLabel: '病/生' },
-        { value: '事', label: '事', fullLabel: '事假' },
-        { value: '其他假', label: '其他假', fullLabel: '其他假' }
-      ];
-
-      // 月曆格子簡易彩色標籤 & 清單模式徽章
-      const BADGE_MAP = {
-        '休':     { short: '休',   badge: '🟢 休',     cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
-        'PM':     { short: 'PM',   badge: '🌤️ PM',    cls: 'bg-purple-100 text-purple-800 border-purple-300' },
-        'AM':     { short: 'AM',   badge: '🌅 AM',    cls: 'bg-purple-100 text-purple-800 border-purple-300' },
-        '特':     { short: '特',   badge: '⭐ 特',     cls: 'bg-amber-100 text-amber-800 border-amber-300' },
-        '補':     { short: '補',   badge: '🔵 補',     cls: 'bg-sky-100 text-sky-800 border-sky-300' },
-        '病/生':  { short: '病',   badge: '🩺 病/生',  cls: 'bg-rose-100 text-rose-700 border-rose-300' },
-        '事':     { short: '事',   badge: '📝 事',     cls: 'bg-slate-200 text-slate-700 border-slate-300' },
-        '其他假': { short: '假',   badge: '📌 假',     cls: 'bg-indigo-100 text-indigo-800 border-indigo-300' }
-      };
-
-      const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
-
-      function formatDate(d) {
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      }
-
-      function displayDate(dateStr) {
-        return dateStr.replace(/-/g, '/');
-      }
-
-      function shortDayLabel(dateStr) {
-        const [, m, d] = dateStr.split('-');
-        const mNum = Number(m);
-        const dNum = Number(d);
-        return dNum === 1 || dNum === 21 ? `${mNum}/${dNum}` : String(dNum);
-      }
-
-      function findCycle(dateStr) {
-        return CYCLES.find(c => dateStr >= c.start && dateStr <= c.end) || null;
-      }
-
-      function findRangeIdByDate(dateStr) {
-        const found = RANGE_LIST.find(r => dateStr >= r.start && dateStr <= r.end);
-        return found ? found.id : 'm1';
-      }
-
-      function buildAllDays() {
-        const days = [];
-        const start = new Date(2026, 11, 21); // 2026-12-21 (一)
-        const end = new Date(2027, 11, 20);   // 2027-12-20 (一)
-        for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-          const dateStr = formatDate(dt);
-          const dow = dt.getDay();
-          const cycle = findCycle(dateStr);
-          days.push({
-            dateStr,
-            dow,
-            mondayIndex: (dow + 6) % 7, // 週一=0 ... 週日=6
-            weekdayLabel: WEEKDAYS[dow],
-            isSunday: dow === 0,
-            isSaturday: dow === 6,
-            holiday: HOLIDAY_MAP[dateStr] || '',
-            cycleId: cycle ? cycle.id : '',
-            cycleName: cycle ? cycle.name : '',
-            isCycleEnd: cycle ? dateStr === cycle.end : false
-          });
-        }
-        return days;
-      }
-
-      const ALL_DAYS = buildAllDays();
-
-      // 狀態
-      let records = loadRecords();
-      let viewMode = 'list';          // 'list' | 'calendar'
-      let activeFilter = 'all';       // 清單模式用 ('all' | 'm1'..'m12')
-      let calendarRangeId = 'm1';     // 月曆模式預設顯示 12/21–1/20 ('m1'..'m12')
-      let activeCycleId = null;       // 點擊頂端週期卡片篩選
-      let selectedSingleDate = '';    // 單一日期
-      let dashboardOpen = true;
-      let sheetTargetDate = '';       // 目前 Bottom-Sheet 正在編輯的日期
-
-      function loadRecords() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return {};
-          const parsed = JSON.parse(raw);
-          return parsed && typeof parsed === 'object' ? parsed : {};
-        } catch (err) {
-          console.error('讀取失敗:', err);
-          return {};
-        }
-      }
-
-      function saveRecords() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-        } catch (err) {
-          showToast('儲存失敗，請確認瀏覽器空間');
-        }
-      }
-
-      let toastTimer = null;
-      function showToast(msg) {
-        const el = document.getElementById('toast');
-        el.textContent = msg;
-        el.classList.remove('opacity-0');
-        el.classList.add('opacity-100');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-          el.classList.remove('opacity-100');
-          el.classList.add('opacity-0');
-        }, 2000);
-      }
-
-      function fmtNum(n) {
-        const r = Math.round(n * 10) / 10;
-        return Number.isInteger(r) ? String(r) : r.toFixed(1);
-      }
-
-      // 掃描全部天數統計每個週期（包含隱藏區間）
-      function computeCycleStats() {
-        const stats = {};
-        CYCLES.forEach(c => {
-          stats[c.id] = { usedRest: 0, annualLeave: 0 };
-        });
-        ALL_DAYS.forEach(day => {
-          if (day.isSunday || !day.cycleId) return;
-          const val = records[day.dateStr] || '';
-          if (!val) return;
-          const st = stats[day.cycleId];
-          if (val === '休') st.usedRest += 1;
-          else if (val === 'PM' || val === 'AM') st.usedRest += 0.5;
-          else if (val === '特') st.annualLeave += 1;
-        });
-        return stats;
-      }
-
-      // 頂端 14 期網格看板
-      function renderDashboard() {
-        const container = document.getElementById('cycleDashboard');
-        const stats = computeCycleStats();
-        container.innerHTML = '';
-
-        CYCLES.forEach(cycle => {
-          const st = stats[cycle.id] || { usedRest: 0, annualLeave: 0 };
-          const remaining = Math.round((cycle.baseQuota - st.usedRest) * 10) / 10;
-
-          let remCls = 'bg-amber-100 text-amber-800';
-          if (remaining === 0) remCls = 'bg-emerald-100 text-emerald-800';
-          else if (remaining < 0) remCls = 'bg-rose-100 text-rose-700';
-
-          const isSelected = viewMode === 'list' && activeCycleId === cycle.id;
-          const cardBorder = isSelected
-            ? 'border-brand ring-2 ring-brand/30 bg-teal-50/40'
-            : 'border-slate-200 bg-white';
-
-          const card = document.createElement('button');
-          card.type = 'button';
-          card.className = `w-full text-center rounded-lg border ${cardBorder} px-1 py-1.5 transition active:scale-95 hover:border-brand/60 flex flex-col items-center gap-0.5`;
-
-          card.innerHTML = `
-            <span class="text-[10px] font-extrabold text-slate-800 leading-none truncate w-full">${cycle.short}</span>
-            <span class="text-[9px] text-slate-500 leading-tight whitespace-nowrap">休${fmtNum(st.usedRest)}</span>
-            <span class="text-[9px] font-extrabold px-1 py-[1px] rounded ${remCls} leading-tight whitespace-nowrap">剩${fmtNum(remaining)}</span>
-            <span class="text-[9px] leading-tight whitespace-nowrap ${st.annualLeave > 0 ? 'text-amber-700 font-bold' : 'text-slate-400'}">特${fmtNum(st.annualLeave)}</span>
-          `;
-
-          card.addEventListener('click', () => {
-            if (viewMode === 'calendar') {
-              calendarRangeId = findRangeIdByDate(cycle.end);
-              renderCalendarView();
-              renderMonthFilters();
-              updateRangeLabel();
-            } else {
-              if (activeCycleId === cycle.id) {
-                activeCycleId = null;
-              } else {
-                activeCycleId = cycle.id;
-                activeFilter = 'all';
-                selectedSingleDate = '';
-                document.getElementById('singleDatePicker').value = '';
-                document.getElementById('btnClearDate').classList.add('hidden');
-              }
-              renderDashboard();
-              renderMonthFilters();
-              updateRangeLabel();
-              renderDailyList();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          });
-
-          container.appendChild(card);
-        });
-      }
-
-      // 21-20 區間膠囊
-      function renderMonthFilters() {
-        const bar = document.getElementById('monthFilterBar');
-        bar.innerHTML = '';
-
-        const list = viewMode === 'calendar' ? RANGE_LIST : MONTH_FILTERS;
-
-        list.forEach(m => {
-          const isActive = viewMode === 'calendar'
-            ? calendarRangeId === m.id
-            : (!selectedSingleDate && !activeCycleId && activeFilter === m.id);
-
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition active:scale-95 ${
-            isActive
-              ? 'bg-brand text-white shadow-sm'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-          }`;
-          btn.textContent = m.label;
-
-          btn.addEventListener('click', () => {
-            if (viewMode === 'calendar') {
-              calendarRangeId = m.id;
-              renderCalendarView();
-            } else {
-              activeFilter = m.id;
-              if (m.id !== 'all') calendarRangeId = m.id;
-              activeCycleId = null;
-              selectedSingleDate = '';
-              document.getElementById('singleDatePicker').value = '';
-              document.getElementById('btnClearDate').classList.add('hidden');
-              renderDailyList();
-            }
-            renderMonthFilters();
-            renderDashboard();
-            updateRangeLabel();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          });
-
-          bar.appendChild(btn);
-        });
-      }
-
-      function updateRangeLabel() {
-        const el = document.getElementById('currentRangeLabel');
-        if (viewMode === 'calendar') {
-          const r = RANGE_LIST.find(item => item.id === calendarRangeId) || RANGE_LIST[0];
-          el.textContent = `月曆：${r.label}`;
-          return;
-        }
-        if (selectedSingleDate) {
-          el.textContent = `單日：${displayDate(selectedSingleDate)}`;
-          return;
-        }
-        if (activeCycleId) {
-          const c = CYCLES.find(item => item.id === activeCycleId);
-          if (c) {
-            el.textContent = `週期：${c.name}（${displayDate(c.start)} – ${displayDate(c.end)}）`;
-            return;
-          }
-        }
-        const m = MONTH_FILTERS.find(item => item.id === activeFilter) || MONTH_FILTERS[0];
-        el.textContent = m.id === 'all'
-          ? '顯示：全部日期（2026/12/21 – 2027/12/20）'
-          : `區間：${m.label}`;
-      }
-
-      // 切換「清單模式」與「📅 月曆檢視」
-      function setViewMode(mode) {
-        viewMode = mode;
-        const btnList = document.getElementById('btnModeList');
-        const btnCal = document.getElementById('btnModeCalendar');
-        const calSec = document.getElementById('calendarView');
-        const listSec = document.getElementById('dailyList');
-
-        if (mode === 'calendar') {
-          btnCal.className = 'px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-95 bg-white text-slate-900 shadow-sm';
-          btnList.className = 'px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-95 text-slate-600 hover:text-slate-900';
-          calSec.classList.remove('hidden');
-          listSec.classList.add('hidden');
-          if (activeFilter !== 'all') calendarRangeId = activeFilter;
-          renderCalendarView();
-        } else {
-          btnList.className = 'px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-95 bg-white text-slate-900 shadow-sm';
-          btnCal.className = 'px-2.5 py-1 rounded-md text-[11px] font-bold transition active:scale-95 text-slate-600 hover:text-slate-900';
-          listSec.classList.remove('hidden');
-          calSec.classList.add('hidden');
-          renderDailyList();
-        }
-        renderMonthFilters();
-        renderDashboard();
-        updateRangeLabel();
-      }
-
-      // 渲染 21-20 月曆格子表
-      function renderCalendarView() {
-        const rangeIdx = RANGE_LIST.findIndex(r => r.id === calendarRangeId);
-        const safeIdx = rangeIdx >= 0 ? rangeIdx : 0;
-        const range = RANGE_LIST[safeIdx];
-
-        document.getElementById('calendarRangeTitle').textContent = range.label;
-        document.getElementById('btnPrevRange').disabled = safeIdx === 0;
-        document.getElementById('btnNextRange').disabled = safeIdx === RANGE_LIST.length - 1;
-
-        const daysInRange = ALL_DAYS.filter(d => d.dateStr >= range.start && d.dateStr <= range.end);
-        const grid = document.getElementById('calendarGrid');
-        grid.innerHTML = '';
-
-        if (daysInRange.length === 0) return;
-
-        // 補前面空白格（對齊週一=0 ... 週日=6）
-        const leadingBlanks = daysInRange[0].mondayIndex;
-        for (let i = 0; i < leadingBlanks; i++) {
-          const blank = document.createElement('div');
-          blank.className = 'min-h-[60px] rounded-lg bg-slate-50/50';
-          grid.appendChild(blank);
-        }
-
-        // 填入每日格子
-        daysInRange.forEach(day => {
-          const val = records[day.dateStr] || '';
-          const cell = document.createElement('button');
-          cell.type = 'button';
-
-          const baseBg = day.isSunday
-            ? 'bg-slate-200/80 border-slate-300 cursor-default'
-            : selectedSingleDate === day.dateStr
-              ? 'bg-teal-50 border-brand ring-2 ring-brand/30'
-              : day.holiday
-                ? 'bg-rose-50/60 border-rose-200'
-                : 'bg-white border-slate-200 hover:border-brand/50';
-
-          const cycleEndBorder = day.isCycleEnd ? 'border-b-[3px] border-b-rose-500' : '';
-
-          const dateNumColor = (day.isSunday || day.holiday)
-            ? 'text-rose-600'
-            : day.isSaturday
-              ? 'text-amber-600'
-              : 'text-slate-800';
-
-          cell.className = `relative min-h-[62px] rounded-lg border ${baseBg} ${cycleEndBorder} p-1 flex flex-col items-center justify-between transition ${day.isSunday ? '' : 'active:scale-95'}`;
-
-          let pillHtml = '';
-          if (day.isSunday) {
-            pillHtml = `<span class="text-[9px] font-bold px-1 py-0.5 rounded bg-slate-300/90 text-slate-600 leading-none">🔒</span>`;
-          } else if (val && BADGE_MAP[val]) {
-            const p = BADGE_MAP[val];
-            pillHtml = `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded border leading-none ${p.cls}">${p.short}</span>`;
-          } else {
-            pillHtml = `<span class="text-[9px] text-slate-300 leading-none">—</span>`;
-          }
-
-          cell.innerHTML = `
-            <div class="w-full flex items-center justify-between px-0.5">
-              <span class="text-[11px] font-extrabold leading-none ${dateNumColor}">${shortDayLabel(day.dateStr)}</span>
-              ${day.holiday ? `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" title="${day.holiday}"></span>` : ''}
-            </div>
-            <div class="my-auto pt-1">${pillHtml}</div>
-            <div class="text-[8px] leading-none text-slate-400 truncate max-w-full">${day.holiday ? day.holiday : (day.isCycleEnd ? '結束' : '')}</div>
-          `;
-
-          if (!day.isSunday) {
-            cell.addEventListener('click', () => openLeaveSheet(day));
-          }
-
-          grid.appendChild(cell);
-        });
-      }
-
-      // Bottom-Sheet 假別選擇器
-      const leaveSheetModal = document.getElementById('leaveSheetModal');
-      function openLeaveSheet(day) {
-        sheetTargetDate = day.dateStr;
-        const currentVal = records[day.dateStr] || '';
-
-        document.getElementById('sheetDateTitle').textContent = `${displayDate(day.dateStr)} (${day.weekdayLabel})`;
-        document.getElementById('sheetDateSub').textContent = `${day.cycleName}${day.holiday ? ` · ${day.holiday}` : ''}`;
-
-        const grid = document.getElementById('sheetOptionsGrid');
-        grid.innerHTML = '';
-
-        LEAVE_OPTIONS.forEach(opt => {
-          const isSelected = currentVal === opt.value;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `py-2.5 px-2 rounded-xl border text-xs font-bold transition active:scale-95 ${
-            isSelected
-              ? 'bg-brand text-white border-brand shadow-sm'
-              : opt.value === ''
-                ? 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-          }`;
-          btn.textContent = opt.label;
-          btn.addEventListener('click', () => {
-            if (opt.value) records[sheetTargetDate] = opt.value;
-            else delete records[sheetTargetDate];
-            saveRecords();
-            closeLeaveSheet();
-            renderDashboard();
-            renderCalendarView();
-            if (viewMode === 'list') renderDailyList();
-          });
-          grid.appendChild(btn);
-        });
-
-        leaveSheetModal.classList.remove('hidden');
-        leaveSheetModal.classList.add('flex');
-      }
-
-      function closeLeaveSheet() {
-        leaveSheetModal.classList.add('hidden');
-        leaveSheetModal.classList.remove('flex');
-        sheetTargetDate = '';
-      }
-
-      document.getElementById('btnCloseSheet').addEventListener('click', closeLeaveSheet);
-      document.getElementById('leaveSheetBackdrop').addEventListener('click', closeLeaveSheet);
-
-      // 左右翻月按鈕事件
-      document.getElementById('btnPrevRange').addEventListener('click', () => {
-        const idx = RANGE_LIST.findIndex(r => r.id === calendarRangeId);
-        if (idx > 0) {
-          calendarRangeId = RANGE_LIST[idx - 1].id;
-          renderCalendarView();
-          renderMonthFilters();
-          updateRangeLabel();
-        }
-      });
-
-      document.getElementById('btnNextRange').addEventListener('click', () => {
-        const idx = RANGE_LIST.findIndex(r => r.id === calendarRangeId);
-        if (idx >= 0 && idx < RANGE_LIST.length - 1) {
-          calendarRangeId = RANGE_LIST[idx + 1].id;
-          renderCalendarView();
-          renderMonthFilters();
-          updateRangeLabel();
-        }
-      });
-
-      // 清單模式選單樣式
-      function getSelectStyle(val) {
-        if (val === '休') return 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold';
-        if (val === 'PM' || val === 'AM') return 'bg-purple-50 border-purple-300 text-purple-800 font-semibold';
-        if (val === '特') return 'bg-amber-50 border-amber-300 text-amber-800 font-semibold';
-        if (val === '補') return 'bg-sky-50 border-sky-300 text-sky-800 font-semibold';
-        if (val === '病/生') return 'bg-rose-50 border-rose-300 text-rose-700 font-semibold';
-        if (val) return 'bg-indigo-50 border-indigo-300 text-indigo-800 font-medium';
-        return 'bg-white border-slate-300 text-slate-500';
-      }
-
-      // 渲染清單模式每日卡片
-      function renderDailyList() {
-        const listEl = document.getElementById('dailyList');
-        listEl.innerHTML = '';
-
-        let visibleDays;
-        if (selectedSingleDate) {
-          visibleDays = ALL_DAYS.filter(d => d.dateStr === selectedSingleDate);
-        } else if (activeCycleId) {
-          visibleDays = ALL_DAYS.filter(d => d.cycleId === activeCycleId);
-        } else {
-          const range = MONTH_FILTERS.find(m => m.id === activeFilter) || MONTH_FILTERS[0];
-          visibleDays = ALL_DAYS.filter(d => d.dateStr >= range.start && d.dateStr <= range.end);
-        }
-
-        if (visibleDays.length === 0) {
-          listEl.innerHTML = `
-            <div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">
-              此日期不在 2026/12/21 – 2027/12/20 班表範圍內
-            </div>
-          `;
-          return;
-        }
-
-        visibleDays.forEach(day => {
-          const val = records[day.dateStr] || '';
-          const wrapper = document.createElement('div');
-          wrapper.id = `day-${day.dateStr}`;
-
-          const cardBg = day.isSunday
-            ? 'bg-slate-200/80 border-slate-300'
-            : day.holiday
-              ? 'bg-rose-50/40 border-rose-200'
-              : 'bg-white border-slate-200';
-
-          const dateColor = (day.isSunday || day.holiday)
-            ? 'text-rose-600'
-            : day.isSaturday
-              ? 'text-amber-600'
-              : 'text-slate-900';
-
-          const card = document.createElement('div');
-          card.className = `rounded-xl border ${cardBg} px-3 py-2 flex items-center justify-between gap-2 shadow-sm`;
-
-          const left = document.createElement('div');
-          left.className = 'min-w-0 flex-1';
-          left.innerHTML = `
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[13px] font-bold ${dateColor}">${displayDate(day.dateStr)}</span>
-              <span class="text-xs font-semibold ${dateColor}">(${day.weekdayLabel})</span>
-              ${day.holiday ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">${day.holiday}</span>` : ''}
-            </div>
-            <div class="mt-0.5 text-[10px] text-slate-500 font-medium">${day.cycleName}</div>
-          `;
-
-          const right = document.createElement('div');
-          right.className = 'flex items-center gap-1.5 shrink-0';
-
-          if (day.isSunday) {
-            right.innerHTML = `
-              <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-300/85 text-slate-600 text-[11px] font-semibold select-none">
-                <span>🔒</span><span>週日固定休</span>
-              </span>
-            `;
-          } else {
-            const badgeEl = document.createElement('span');
-            if (val && BADGE_MAP[val]) {
-              const info = BADGE_MAP[val];
-              badgeEl.className = `text-[11px] font-bold px-2 py-1 rounded-lg border whitespace-nowrap ${info.cls}`;
-              badgeEl.textContent = info.badge;
-            } else {
-              badgeEl.className = 'hidden';
-            }
-
-            const select = document.createElement('select');
-            select.className = `h-9 min-w-[116px] rounded-lg border px-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand/30 ${getSelectStyle(val)}`;
-            select.setAttribute('aria-label', `${displayDate(day.dateStr)} 假別`);
-
-            LEAVE_OPTIONS.forEach(opt => {
-              const optionEl = document.createElement('option');
-              optionEl.value = opt.value;
-              optionEl.textContent = opt.fullLabel;
-              if (opt.value === val) optionEl.selected = true;
-              select.appendChild(optionEl);
-            });
-
-            select.addEventListener('change', (e) => {
-              const newVal = e.target.value;
-              if (newVal) records[day.dateStr] = newVal;
-              else delete records[day.dateStr];
-              saveRecords();
-              select.className = `h-9 min-w-[116px] rounded-lg border px-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand/30 ${getSelectStyle(newVal)}`;
-              if (newVal && BADGE_MAP[newVal]) {
-                const info = BADGE_MAP[newVal];
-                badgeEl.className = `text-[11px] font-bold px-2 py-1 rounded-lg border whitespace-nowrap ${info.cls}`;
-                badgeEl.textContent = info.badge;
-              } else {
-                badgeEl.className = 'hidden';
-                badgeEl.textContent = '';
-              }
-              renderDashboard();
-            });
-
-            right.appendChild(badgeEl);
-            right.appendChild(select);
-          }
-
-          card.appendChild(left);
-          card.appendChild(right);
-          wrapper.appendChild(card);
-
-          if (day.isCycleEnd) {
-            const divider = document.createElement('div');
-            divider.className = 'flex items-center gap-2 mt-2 mb-1 px-1';
-            divider.innerHTML = `
-              <div class="flex-1 h-[3px] bg-rose-500 rounded-full"></div>
-              <span class="text-[11px] font-bold text-rose-600 shrink-0">✂ 本期結束日（${day.cycleName}）</span>
-              <div class="flex-1 h-[3px] bg-rose-500 rounded-full"></div>
-            `;
-            wrapper.appendChild(divider);
-          }
-
-          listEl.appendChild(wrapper);
-        });
-      }
-
-      // 事件綁定
-      document.getElementById('btnModeList').addEventListener('click', () => setViewMode('list'));
-      document.getElementById('btnModeCalendar').addEventListener('click', () => setViewMode('calendar'));
-
-      const dashboardWrapper = document.getElementById('dashboardWrapper');
-      const btnToggleDashboard = document.getElementById('btnToggleDashboard');
-      btnToggleDashboard.addEventListener('click', () => {
-        dashboardOpen = !dashboardOpen;
-        dashboardWrapper.classList.toggle('hidden', !dashboardOpen);
-        btnToggleDashboard.textContent = dashboardOpen ? '收合看板' : '展開看板';
-      });
-
-      const singleDatePicker = document.getElementById('singleDatePicker');
-      const btnClearDate = document.getElementById('btnClearDate');
-
-      singleDatePicker.addEventListener('change', (e) => {
-        selectedSingleDate = e.target.value || '';
-        activeCycleId = null;
-        btnClearDate.classList.toggle('hidden', !selectedSingleDate);
-
-        if (viewMode === 'calendar' && selectedSingleDate) {
-          calendarRangeId = findRangeIdByDate(selectedSingleDate);
-          renderCalendarView();
-        } else {
-          renderDailyList();
-        }
-        renderMonthFilters();
-        renderDashboard();
-        updateRangeLabel();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-
-      btnClearDate.addEventListener('click', () => {
-        selectedSingleDate = '';
-        singleDatePicker.value = '';
-        btnClearDate.classList.add('hidden');
-        renderMonthFilters();
-        updateRangeLabel();
-        if (viewMode === 'calendar') renderCalendarView();
-        else renderDailyList();
-      });
-
-      // 重設確認 Modal
-      const confirmModal = document.getElementById('confirmModal');
-      document.getElementById('btnReset').addEventListener('click', () => {
-        confirmModal.classList.remove('hidden');
-        confirmModal.classList.add('flex');
-      });
-      document.getElementById('btnCancelReset').addEventListener('click', () => {
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-      });
-      document.getElementById('btnConfirmReset').addEventListener('click', () => {
-        records = {};
-        saveRecords();
-        confirmModal.classList.add('hidden');
-        confirmModal.classList.remove('flex');
-        renderDashboard();
-        if (viewMode === 'calendar') renderCalendarView();
-        else renderDailyList();
-        showToast('已重設所有資料');
-      });
-
-      // 初始渲染
-      renderDashboard();
-      renderMonthFilters();
-      updateRangeLabel();
-      renderDailyList();
-    })();
-  </script>
+    `;
+    cur = addDays(cur, 1);
+  }
+  html += `</div>`;
+  return html;
+}
+
+function shiftCal(delta) {
+  const next = state.calRangeIdx + delta;
+  if (next >= 0 && next < RANGES.length) {
+    state.calRangeIdx = next;
+    state.selectedRange = RANGES[next].id;
+    renderPills();
+    renderMain();
+  }
+}
+
+function renderMain() {
+  const c = document.getElementById('mainContainer');
+  c.innerHTML = state.viewMode === 'list' ? renderList() : renderCalendar();
+}
+
+function openModal(ds) {
+  const modal = document.getElementById('modalBackdrop');
+  const title = document.getElementById('modalTitle');
+  const opts = document.getElementById('modalOpts');
+  const curVal = state.records[ds] || 'WORK';
+  title.textContent = `${ds.replace(/-/g,'/')} 選擇假別`;
+  opts.innerHTML = LEAVE_OPTIONS.map(o => `
+    <button class="modal-opt ${o.value === curVal ? 'active' : ''}" onclick="chooseModal('${ds}','${o.value}')">${o.label}</button>
+  `).join('');
+  modal.classList.add('open');
+}
+
+function chooseModal(ds, val) {
+  setLeave(ds, val);
+  document.getElementById('modalBackdrop').classList.remove('open');
+}
+
+document.getElementById('modalBackdrop').addEventListener('click', e => {
+  if (e.target.id === 'modalBackdrop') e.target.classList.remove('open');
+});
+
+document.getElementById('toggleDashBtn').addEventListener('click', () => {
+  state.dashCollapsed = !state.dashCollapsed;
+  renderDashboard();
+});
+
+document.getElementById('listModeBtn').addEventListener('click', () => {
+  state.viewMode = 'list';
+  document.getElementById('listModeBtn').classList.add('active');
+  document.getElementById('calModeBtn').classList.remove('active');
+  renderMain();
+});
+
+document.getElementById('calModeBtn').addEventListener('click', () => {
+  state.viewMode = 'cal';
+  document.getElementById('calModeBtn').classList.add('active');
+  document.getElementById('listModeBtn').classList.remove('active');
+  renderMain();
+});
+
+document.getElementById('datePicker').addEventListener('change', e => {
+  const ds = e.target.value;
+  if (!ds) return;
+  state.viewMode = 'list';
+  state.selectedRange = 'ALL';
+  document.getElementById('listModeBtn').classList.add('active');
+  document.getElementById('calModeBtn').classList.remove('active');
+  renderPills();
+  renderMain();
+  const el = document.getElementById(`day-${ds}`);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (confirm('確定要清除這支手機上的所有排假紀錄嗎？')) {
+    state.records = {};
+    saveState();
+    renderDashboard();
+    renderMain();
+  }
+});
+
+loadState();
+renderDashboard();
+renderPills();
+renderMain();
+</script>
 </body>
 </html>
