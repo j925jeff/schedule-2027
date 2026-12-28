@@ -54,6 +54,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex: 1;
       min-width: 0;
     }
     .badge-27 {
@@ -68,6 +69,10 @@
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+    }
+    .title-text {
+      flex: 1;
+      min-width: 0;
     }
     .title-text h1 {
       margin: 0;
@@ -98,6 +103,7 @@
       padding: 5px 8px;
       border-radius: 8px;
       cursor: pointer;
+      white-space: nowrap;
     }
     .btn-sm.primary { color: var(--primary); border-color: #99f6e4; background: #f0fdfa; }
     .btn-sm.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
@@ -153,6 +159,7 @@
       background: #e2e8f0;
       border-radius: 10px;
       padding: 2px;
+      flex-shrink: 0;
     }
     .view-btn {
       border: none;
@@ -163,6 +170,7 @@
       padding: 6px 10px;
       border-radius: 8px;
       cursor: pointer;
+      white-space: nowrap;
     }
     .view-btn.active {
       background: #fff;
@@ -176,6 +184,7 @@
       font-size: 12px;
       color: var(--text);
       background: #fff;
+      min-width: 0;
     }
 
     /* Range Pills */
@@ -216,13 +225,13 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
     .day-card.sunday { background: var(--sunday-bg); }
     .day-card.holiday { background: var(--holiday-bg); border-color: #fecdd3; }
-    .day-left { display: flex; flex-direction: column; gap: 2px; }
+    .day-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .day-date-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .day-date { font-size: 15px; font-weight: 800; }
+    .day-date { font-size: 14px; font-weight: 800; }
     .day-date.sun, .day-date.hol { color: var(--danger); }
     .day-date.sat { color: var(--warn); }
     .hol-badge {
@@ -232,9 +241,10 @@
       background: #ffe4e6;
       padding: 1px 6px;
       border-radius: 6px;
+      white-space: nowrap;
     }
     .day-period { font-size: 11px; color: var(--muted); }
-    .day-right { display: flex; align-items: center; gap: 6px; }
+    .day-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .status-pill {
       font-size: 12px;
       font-weight: 700;
@@ -436,6 +446,17 @@ const LEAVE_OPTIONS = [
   { value: 'ANNUAL_HALF', label: '特休 (0.5 天)', short: '特0.5', offCost: 0, annualCost: 0.5 }
 ];
 
+// 相容舊版資料代碼，避免更新後舊紀錄顯示不出來
+function normalizeLeave(raw) {
+  if (!raw || raw === 'WORK' || raw === 'work' || raw === '上班') return 'WORK';
+  if (raw === 'OFF' || raw === 'off' || raw === '休' || raw === '休假' || raw === 'rest') return 'OFF';
+  if (raw === 'OFF_AM' || raw === 'AM' || raw === 'AM休' || raw === 'am') return 'OFF_AM';
+  if (raw === 'OFF_PM' || raw === 'PM' || raw === 'PM休' || raw === 'pm') return 'OFF_PM';
+  if (raw === 'ANNUAL' || raw === 'annual' || raw === '特' || raw === '特休') return 'ANNUAL';
+  if (raw === 'ANNUAL_HALF' || raw === 'annual_half' || raw === '特0.5' || raw === '特休半天') return 'ANNUAL_HALF';
+  return LEAVE_OPTIONS.some(o => o.value === raw) ? raw : 'WORK';
+}
+
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 function parseDate(str) {
@@ -449,8 +470,7 @@ function fmtDate(dt) {
   return `${y}-${m}-${d}`;
 }
 function addDays(dt, n) {
-  const res = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n);
-  return res;
+  return new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + n);
 }
 
 // 14 Periods starting 2026/12/21 (Mon) -> 2027/01/17 (Sun)
@@ -482,7 +502,7 @@ function getPeriodForDate(dateStr) {
 const RANGES = [];
 for (let i = 0; i < 12; i++) {
   const sYear = i === 0 ? 2026 : 2027;
-  const sMonth = i === 0 ? 11 : i - 1; // 0-indexed
+  const sMonth = i === 0 ? 11 : i - 1;
   const eYear = 2027;
   const eMonth = i;
   const s = new Date(sYear, sMonth, 21);
@@ -507,7 +527,15 @@ let state = {
 function loadState() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) state.records = JSON.parse(saved);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const normalized = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        const nv = normalizeLeave(v);
+        if (nv !== 'WORK') normalized[k] = nv;
+      }
+      state.records = normalized;
+    }
   } catch (e) {}
 }
 function saveState() {
@@ -570,8 +598,9 @@ function selectRange(id, idx) {
 }
 
 function setLeave(dateStr, value) {
-  if (value === 'WORK') delete state.records[dateStr];
-  else state.records[dateStr] = value;
+  const nv = normalizeLeave(value);
+  if (nv === 'WORK') delete state.records[dateStr];
+  else state.records[dateStr] = nv;
   saveState();
   renderDashboard();
   renderMain();
