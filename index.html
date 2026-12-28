@@ -38,6 +38,7 @@
       top: 0;
       z-index: 100;
       background: rgba(255, 255, 255, 0.96);
+      -webkit-backdrop-filter: blur(8px);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       padding: 10px 12px 8px;
@@ -105,13 +106,14 @@
       cursor: pointer;
       white-space: nowrap;
     }
+    .btn-sm:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-sm.primary { color: var(--primary); border-color: #99f6e4; background: #f0fdfa; }
     .btn-sm.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
 
     /* 14 Periods Dashboard */
     .dashboard-grid {
       display: grid;
-      grid-template-columns: repeat(7, 1fr);
+      grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 4px;
       margin-bottom: 8px;
     }
@@ -213,6 +215,8 @@
       color: #fff;
       border-color: var(--primary);
     }
+
+    .save-warn { background: var(--warn-bg); color: #92400e; font-size: 12px; font-weight: 700; padding: 8px 12px; }
 
     /* Main Content */
     .container { padding: 10px 12px; max-width: 720px; margin: 0 auto; }
@@ -317,7 +321,7 @@
     .cal-title { font-size: 15px; font-weight: 800; }
     .cal-grid {
       display: grid;
-      grid-template-columns: repeat(7, 1fr);
+      grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 4px;
     }
     .cal-dow {
@@ -372,7 +376,7 @@
       width: 100%;
       max-width: 500px;
       border-radius: 16px 16px 0 0;
-      padding: 16px;
+      padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
     }
     .modal-title { font-size: 16px; font-weight: 800; margin: 0 0 12px; }
     .modal-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -385,6 +389,7 @@
       font-weight: 700;
       cursor: pointer;
     }
+    .modal-opt.danger { color: #fff; background: var(--danger); border-color: var(--danger); }
     .modal-opt.active { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
   </style>
 </head>
@@ -418,6 +423,7 @@
   <div class="pills-row" id="pillsRow"></div>
 </div>
 
+<div class="save-warn" id="saveWarn" hidden>⚠️ 目前的開啟方式無法儲存資料，關閉後紀錄會消失。請改用 Safari 或 Chrome 直接開啟。</div>
 <div class="container" id="mainContainer"></div>
 
 <div class="modal-backdrop" id="modalBackdrop">
@@ -430,10 +436,11 @@
 <script>
 const STORAGE_KEY = 'tucheng_schedule_2027_v4';
 
-// 2026/12/21 ~ 2027/12/25 台灣國定假日（含 4+1 新增假日）
+// 2026/12/21 ~ 2028/01/16 台灣國定假日（含 4+1 新增假日）
 const HOLIDAYS = {
   '2026-12-25': '行憲紀念日',
   '2027-01-01': '元旦',
+  '2027-02-04': '小年夜',
   '2027-02-05': '除夕',
   '2027-02-06': '初一',
   '2027-02-07': '初二',
@@ -447,7 +454,8 @@ const HOLIDAYS = {
   '2027-09-28': '教師節',
   '2027-10-10': '國慶日',
   '2027-10-25': '光復節',
-  '2027-12-25': '行憲紀念日'
+  '2027-12-25': '行憲紀念日',
+  '2028-01-01': '元旦'
 };
 
 const LEAVE_OPTIONS = [
@@ -513,7 +521,7 @@ function getPeriodForDate(dateStr) {
   return PERIODS.find(p => dateStr >= p.start && dateStr <= p.end) || PERIODS[0];
 }
 
-// 12 Schedule Ranges: 21st to 20th
+// Schedule Ranges: 21st to 20th
 const RANGES = [];
 for (let i = 0; i < 12; i++) {
   const sYear = i === 0 ? 2026 : 2027;
@@ -529,13 +537,17 @@ for (let i = 0; i < 12; i++) {
     end: fmtDate(e)
   });
 }
+// 第13期跨到 2028/01/16，補上最後一段，否則 12/21 之後的日期無法排假
+RANGES.push({ id: 'tail', label: '12/21–1/16', start: '2027-12-21', end: PERIODS[PERIODS.length - 1].end });
+
+const TODAY = fmtDate(new Date());
 
 let state = {
   records: {},
   viewMode: 'list',
   selectedRange: 'ALL',
   filterMode: 'ALL', // 'ALL' | 'RANGE' | 'PERIOD'
-  selectedPeriod: 0,
+  selectedPeriod: getPeriodForDate(TODAY).id,
   calRangeIdx: 0,
   dashCollapsed: false
 };
@@ -560,7 +572,13 @@ function loadState() {
   } catch (e) {}
 }
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
+    document.getElementById('saveWarn').hidden = true;
+  } catch (e) {
+    // 預覽視窗或禁止儲存時，畫面仍要能更新，並提醒使用者
+    document.getElementById('saveWarn').hidden = false;
+  }
 }
 
 function renderDashboard() {
@@ -575,7 +593,7 @@ function renderDashboard() {
     while (cur <= end) {
       const ds = fmtDate(cur);
       const val = state.records[ds];
-      if (val) {
+      if (val && cur.getDay() !== 0) { // 週日固定休，不計入額度
         const opt = LEAVE_OPTIONS.find(o => o.value === val);
         if (opt) { used += opt.offCost; annual += opt.annualCost; }
       }
@@ -594,28 +612,48 @@ function renderDashboard() {
     `;
   }).join('');
 
+  const slash = str => str.replace(/-/g, '/');
   const ap = PERIODS[state.selectedPeriod];
-  document.getElementById('activePeriodText').textContent =
-    state.filterMode === 'PERIOD'
-      ? `篩選：${ap.name} (${ap.start.replace(/-/g,'/')}–${ap.end.replace(/-/g,'/')})`
-      : `週期：${ap.name} (${ap.start.replace(/-/g,'/')}–${ap.end.replace(/-/g,'/')})`;
+  const ar = state.filterMode === 'RANGE' && RANGES.find(x => x.id === state.selectedRange);
+  document.getElementById('activePeriodText').textContent = ar
+    ? `班表：${slash(ar.start)}–${slash(ar.end)}`
+    : `${state.filterMode === 'PERIOD' ? '篩選' : '本期'}：${ap.name} (${slash(ap.start)}–${slash(ap.end)})`;
+}
+
+function setViewMode(mode) {
+  state.viewMode = mode;
+  document.getElementById('listModeBtn').classList.toggle('active', mode === 'list');
+  document.getElementById('calModeBtn').classList.toggle('active', mode === 'cal');
+}
+
+function renderAll() {
+  renderDashboard();
+  renderPills();
+  renderMain();
+}
+
+function showAll() {
+  state.filterMode = 'ALL';
+  state.selectedRange = 'ALL';
+  state.selectedPeriod = getPeriodForDate(TODAY).id;
+}
+
+function selectRangeIdx(idx) {
+  state.filterMode = 'RANGE';
+  state.calRangeIdx = idx;
+  state.selectedRange = RANGES[idx].id;
 }
 
 // 點擊頂端 14 期看板：直接切換清單顯示該期 28 天
 function focusPeriod(pid) {
   if (state.filterMode === 'PERIOD' && state.selectedPeriod === pid) {
-    state.filterMode = 'ALL';
-    state.selectedRange = 'ALL';
+    showAll();
   } else {
     state.filterMode = 'PERIOD';
     state.selectedPeriod = pid;
-    state.viewMode = 'list';
-    document.getElementById('listModeBtn').classList.add('active');
-    document.getElementById('calModeBtn').classList.remove('active');
+    setViewMode('list');
   }
-  renderDashboard();
-  renderPills();
-  renderMain();
+  renderAll();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -626,20 +664,20 @@ function renderPills() {
     `<button class="pill ${state.filterMode === 'RANGE' && state.selectedRange === r.id ? 'active' : ''}" onclick="selectRange('${r.id}', ${idx})">${r.label}</button>`
   ).join('');
   row.innerHTML = allBtn + btns;
+  // 讓選取中的區間保持在可見範圍
+  const act = row.querySelector('.pill.active');
+  if (act) row.scrollLeft = act.offsetLeft - row.offsetLeft - (row.clientWidth - act.offsetWidth) / 2;
 }
 
 function selectRange(id, idx) {
   if (id === 'ALL') {
-    state.filterMode = 'ALL';
-    state.selectedRange = 'ALL';
+    showAll();
+    setViewMode('list'); // 月曆一次只顯示一段，「全部」以清單呈現
   } else {
-    state.filterMode = 'RANGE';
-    state.selectedRange = id;
-    if (typeof idx === 'number') state.calRangeIdx = idx;
+    selectRangeIdx(idx);
   }
-  renderDashboard();
-  renderPills();
-  renderMain();
+  renderAll();
+  window.scrollTo({ top: 0 });
 }
 
 function setLeave(dateStr, value) {
@@ -653,7 +691,7 @@ function setLeave(dateStr, value) {
 
 function renderList() {
   let startStr = '2026-12-21';
-  let endStr = '2027-12-20';
+  let endStr = PERIODS[PERIODS.length - 1].end;
   let html = '';
 
   if (state.filterMode === 'PERIOD') {
@@ -768,11 +806,8 @@ function renderCalendar() {
 function shiftCal(delta) {
   const next = state.calRangeIdx + delta;
   if (next >= 0 && next < RANGES.length) {
-    state.calRangeIdx = next;
-    state.filterMode = 'RANGE';
-    state.selectedRange = RANGES[next].id;
-    renderPills();
-    renderMain();
+    selectRangeIdx(next);
+    renderAll();
   }
 }
 
@@ -808,47 +843,56 @@ document.getElementById('toggleDashBtn').addEventListener('click', () => {
 });
 
 document.getElementById('listModeBtn').addEventListener('click', () => {
-  state.viewMode = 'list';
-  document.getElementById('listModeBtn').classList.add('active');
-  document.getElementById('calModeBtn').classList.remove('active');
+  setViewMode('list');
   renderMain();
 });
 
 document.getElementById('calModeBtn').addEventListener('click', () => {
-  state.viewMode = 'cal';
-  document.getElementById('calModeBtn').classList.add('active');
-  document.getElementById('listModeBtn').classList.remove('active');
-  renderMain();
+  // 尚未選區間時，跳到目前週期（或今天）所在的區間
+  if (state.filterMode !== 'RANGE') {
+    const target = state.filterMode === 'PERIOD' ? PERIODS[state.selectedPeriod].start : TODAY;
+    const idx = RANGES.findIndex(x => target >= x.start && target <= x.end);
+    selectRangeIdx(idx < 0 ? 0 : idx);
+  }
+  setViewMode('cal');
+  renderAll();
 });
 
 document.getElementById('datePicker').addEventListener('change', e => {
   const ds = e.target.value;
   if (!ds) return;
-  state.viewMode = 'list';
-  state.filterMode = 'ALL';
-  state.selectedRange = 'ALL';
-  document.getElementById('listModeBtn').classList.add('active');
-  document.getElementById('calModeBtn').classList.remove('active');
-  renderDashboard();
-  renderPills();
-  renderMain();
+  showAll();
+  setViewMode('list');
+  renderAll();
   const el = document.getElementById(`day-${ds}`);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-});
-
-document.getElementById('resetBtn').addEventListener('click', () => {
-  if (confirm('確定要清除這支手機上的所有排假紀錄嗎？')) {
-    state.records = {};
-    saveState();
-    renderDashboard();
-    renderMain();
+  if (el) {
+    // 扣掉頂端固定列高度，避免日期被遮住
+    const head = document.querySelector('.sticky-header').offsetHeight;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - head - 12, behavior: 'smooth' });
   }
 });
 
+document.getElementById('resetBtn').addEventListener('click', () => {
+  document.getElementById('modalTitle').textContent = '確定要清除所有排假紀錄嗎？此動作無法復原。';
+  document.getElementById('modalOpts').innerHTML = `
+    <button class="modal-opt" onclick="closeModal()">取消</button>
+    <button class="modal-opt danger" onclick="resetAll()">清除</button>`;
+  document.getElementById('modalBackdrop').classList.add('open');
+});
+
+function closeModal() {
+  document.getElementById('modalBackdrop').classList.remove('open');
+}
+
+function resetAll() {
+  state.records = {};
+  saveState();
+  renderAll();
+  closeModal();
+}
+
 loadState();
-renderDashboard();
-renderPills();
-renderMain();
+renderAll();
 </script>
 </body>
 </html>
