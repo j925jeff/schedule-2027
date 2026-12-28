@@ -189,7 +189,6 @@
     .dp-nav select { flex: 1; height: 40px; font-size: 16px; font-weight: 700; text-align: center; text-align-last: center; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); }
     .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
     .dp-day { height: 42px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font-size: 15px; font-weight: 700; }
-    .dp-day.red { color: var(--danger); }
     .dp-day.today { border: 2px solid var(--primary); }
     .dp-day.active { background: var(--primary); color: #fff; }
     .dp-day:disabled { opacity: 0.25; }
@@ -257,7 +256,6 @@
     .day-date-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .day-date { font-size: 14px; font-weight: 800; }
     .day-date.sun, .day-date.hol { color: var(--danger); }
-    .day-date.sat { color: var(--warn); }
     .hol-badge {
       font-size: 11px;
       font-weight: 700;
@@ -738,10 +736,10 @@ function renderList() {
     const p = getPeriodForDate(ds);
     const val = state.records[ds] || 'WORK';
     const opt = LEAVE_OPTIONS.find(o => o.value === val) || LEAVE_OPTIONS[0];
-    const dateClass = isSun || holName ? 'sun' : (isSat ? 'sat' : '');
+    const dateClass = isSun || isSat || holName ? 'sun' : '';
 
     html += `
-      <div class="day-card ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" id="day-${ds}">
+      <div class="day-card ${isSun ? 'sunday' : ''} ${isSun || dow === 6 || holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" id="day-${ds}">
         <div class="day-left">
           <div class="day-date-row">
             <span class="day-date ${dateClass}">${ds.replace(/-/g,'/')} (${WEEKDAYS[dow]})</span>
@@ -808,9 +806,9 @@ function renderCalendar() {
     else if (val.startsWith('ANNUAL')) stClass = 'st-annual';
 
     html += `
-      <div class="cal-cell ${isSun ? 'sunday' : ''} ${holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" onclick="${isSun ? '' : `openModal('${ds}')`}">
+      <div class="cal-cell ${isSun ? 'sunday' : ''} ${isSun || dow === 6 || holName ? 'holiday' : ''} ${ds === state.focusDate ? 'focused' : ''}" onclick="${isSun ? '' : `openModal('${ds}')`}">
         <div>
-          <div class="cal-cell-num" style="color:${isSun || holName ? 'var(--danger)' : (dow === 6 ? 'var(--warn)' : 'var(--text)')}">${cur.getMonth()+1}/${cur.getDate()}</div>
+          <div class="cal-cell-num" style="color:${isSun || dow === 6 || holName ? 'var(--danger)' : 'var(--text)'}">${cur.getMonth()+1}/${cur.getDate()}</div>
           ${holName ? `<div class="cal-cell-hol">${holName}</div>` : ''}
         </div>
         ${isSun
@@ -919,8 +917,8 @@ function openDatePicker(month) {
   let cells = WEEKDAYS.map(w => `<div class="cal-dow">${w}</div>`).join('') + '<div></div>'.repeat(first.getDay());
   for (let d = 1; d <= days; d++) {
     const ds = `${ym}-${String(d).padStart(2, '0')}`;
-    const red = parseDate(ds).getDay() === 0;
-    cells += `<button class="dp-day ${red ? 'red' : ''} ${HOLIDAYS[ds] ? 'hol' : ''} ${ds === TODAY ? 'today' : ''} ${ds === state.focusDate ? 'active' : ''}" ${ds < MIN_DAY || ds > MAX_DAY ? 'disabled' : ''} onclick="pickDate('${ds}')">${d}</button>`;
+    const red = HOLIDAYS[ds] || parseDate(ds).getDay() % 6 === 0;
+    cells += `<button class="dp-day ${red ? 'hol' : ''} ${ds === TODAY ? 'today' : ''} ${ds === state.focusDate ? 'active' : ''}" ${ds < MIN_DAY || ds > MAX_DAY ? 'disabled' : ''} onclick="pickDate('${ds}')">${d}</button>`;
   }
   document.getElementById('modalTitle').textContent = '選擇日期';
   document.getElementById('modalOpts').innerHTML = `
