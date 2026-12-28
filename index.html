@@ -868,10 +868,10 @@ document.getElementById('listModeBtn').addEventListener('click', () => {
 });
 
 document.getElementById('calModeBtn').addEventListener('click', () => {
-  // 已選四週期別或區間就沿用；顯示「全部」時，跳到今天所在的區間
+  // 月曆預設顯示四週工時期別（今天所在的那一期）；已選期別或 21–20 區間則沿用
   if (state.filterMode === 'ALL') {
-    const idx = RANGES.findIndex(x => TODAY >= x.start && TODAY <= x.end);
-    selectRangeIdx(idx < 0 ? 0 : idx);
+    state.filterMode = 'PERIOD';
+    state.selectedPeriod = getPeriodForDate(TODAY).id;
   }
   setViewMode('cal');
   renderAll();
