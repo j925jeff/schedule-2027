@@ -216,6 +216,19 @@
 
     /* Main Content */
     .container { padding: 10px 12px; max-width: 720px; margin: 0 auto; }
+    .filter-banner {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
     .day-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -399,7 +412,7 @@
       <button class="view-btn active" id="listModeBtn">清單模式</button>
       <button class="view-btn" id="calModeBtn">📅 月曆檢視</button>
     </div>
-    <input type="date" class="date-picker" id="datePicker" min="2026-12-21" max="2027-12-20" />
+    <input type="date" class="date-picker" id="datePicker" min="2026-12-21" max="2028-01-16" />
   </div>
 
   <div class="pills-row" id="pillsRow"></div>
@@ -446,15 +459,17 @@ const LEAVE_OPTIONS = [
   { value: 'ANNUAL_HALF', label: '特休 (0.5 天)', short: '特0.5', offCost: 0, annualCost: 0.5 }
 ];
 
-// 相容舊版資料代碼，避免更新後舊紀錄顯示不出來
 function normalizeLeave(raw) {
-  if (!raw || raw === 'WORK' || raw === 'work' || raw === '上班') return 'WORK';
-  if (raw === 'OFF' || raw === 'off' || raw === '休' || raw === '休假' || raw === 'rest') return 'OFF';
-  if (raw === 'OFF_AM' || raw === 'AM' || raw === 'AM休' || raw === 'am') return 'OFF_AM';
-  if (raw === 'OFF_PM' || raw === 'PM' || raw === 'PM休' || raw === 'pm') return 'OFF_PM';
-  if (raw === 'ANNUAL' || raw === 'annual' || raw === '特' || raw === '特休') return 'ANNUAL';
-  if (raw === 'ANNUAL_HALF' || raw === 'annual_half' || raw === '特0.5' || raw === '特休半天') return 'ANNUAL_HALF';
-  return LEAVE_OPTIONS.some(o => o.value === raw) ? raw : 'WORK';
+  if (!raw) return 'WORK';
+  const val = typeof raw === 'object' ? (raw.status || raw.type || raw.value || '') : String(raw);
+  const s = val.trim();
+  if (!s || s === 'WORK' || s === 'work' || s === '上班') return 'WORK';
+  if (s === 'OFF' || s === 'off' || s === '休' || s === '休假' || s === 'rest' || s === '1') return 'OFF';
+  if (s === 'OFF_AM' || s === 'AM' || s === 'AM休' || s === 'am' || s === 'off_am') return 'OFF_AM';
+  if (s === 'OFF_PM' || s === 'PM' || s === 'PM休' || s === 'pm' || s === 'off_pm') return 'OFF_PM';
+  if (s === 'ANNUAL' || s === 'annual' || s === '特' || s === '特休') return 'ANNUAL';
+  if (s === 'ANNUAL_HALF' || s === 'annual_half' || s === '特0.5' || s === '特休半天') return 'ANNUAL_HALF';
+  return LEAVE_OPTIONS.some(o => o.value === s) ? s : 'OFF';
 }
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
@@ -519,6 +534,7 @@ let state = {
   records: {},
   viewMode: 'list',
   selectedRange: 'ALL',
+  filterMode: 'ALL', // 'ALL' | 'RANGE' | 'PERIOD'
   selectedPeriod: 0,
   calRangeIdx: 0,
   dashCollapsed: false
@@ -529,10 +545,15 @@ function loadState() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
+      const src = parsed && typeof parsed === 'object' && parsed.records ? parsed.records : parsed;
       const normalized = {};
-      for (const [k, v] of Object.entries(parsed)) {
-        const nv = normalizeLeave(v);
-        if (nv !== 'WORK') normalized[k] = nv;
+      if (src && typeof src === 'object') {
+        for (const [k, v] of Object.entries(src)) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(k)) {
+            const nv = normalizeLeave(v);
+            if (nv !== 'WORK') normalized[k] = nv;
+          }
+        }
       }
       state.records = normalized;
     }
@@ -562,8 +583,9 @@ function renderDashboard() {
     }
     const rem = Number((p.quota - used).toFixed(1));
     const remClass = rem < 0 ? 'rem-neg' : (rem === 0 ? 'rem-ok' : 'rem-warn');
+    const isActive = state.filterMode === 'PERIOD' && state.selectedPeriod === p.id;
     return `
-      <div class="p-card ${state.selectedPeriod === p.id ? 'active' : ''}" onclick="focusPeriod(${p.id})">
+      <div class="p-card ${isActive ? 'active' : ''}" onclick="focusPeriod(${p.id})">
         <div class="p-name">${p.shortName}</div>
         <div class="p-used">休${used}</div>
         <div class="p-rem ${remClass}">剩${rem}</div>
@@ -573,26 +595,49 @@ function renderDashboard() {
   }).join('');
 
   const ap = PERIODS[state.selectedPeriod];
-  document.getElementById('activePeriodText').textContent = `週期：${ap.name} (${ap.start.replace(/-/g,'/')}–${ap.end.replace(/-/g,'/')})`;
+  document.getElementById('activePeriodText').textContent =
+    state.filterMode === 'PERIOD'
+      ? `篩選：${ap.name} (${ap.start.replace(/-/g,'/')}–${ap.end.replace(/-/g,'/')})`
+      : `週期：${ap.name} (${ap.start.replace(/-/g,'/')}–${ap.end.replace(/-/g,'/')})`;
 }
 
+// 點擊頂端 14 期看板：直接切換清單顯示該期 28 天
 function focusPeriod(pid) {
-  state.selectedPeriod = pid;
+  if (state.filterMode === 'PERIOD' && state.selectedPeriod === pid) {
+    state.filterMode = 'ALL';
+    state.selectedRange = 'ALL';
+  } else {
+    state.filterMode = 'PERIOD';
+    state.selectedPeriod = pid;
+    state.viewMode = 'list';
+    document.getElementById('listModeBtn').classList.add('active');
+    document.getElementById('calModeBtn').classList.remove('active');
+  }
   renderDashboard();
+  renderPills();
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function renderPills() {
   const row = document.getElementById('pillsRow');
-  const allBtn = `<button class="pill ${state.selectedRange === 'ALL' ? 'active' : ''}" onclick="selectRange('ALL')">全部</button>`;
+  const allBtn = `<button class="pill ${state.filterMode === 'ALL' ? 'active' : ''}" onclick="selectRange('ALL')">全部</button>`;
   const btns = RANGES.map((r, idx) =>
-    `<button class="pill ${state.selectedRange === r.id ? 'active' : ''}" onclick="selectRange('${r.id}', ${idx})">${r.label}</button>`
+    `<button class="pill ${state.filterMode === 'RANGE' && state.selectedRange === r.id ? 'active' : ''}" onclick="selectRange('${r.id}', ${idx})">${r.label}</button>`
   ).join('');
   row.innerHTML = allBtn + btns;
 }
 
 function selectRange(id, idx) {
-  state.selectedRange = id;
-  if (typeof idx === 'number') state.calRangeIdx = idx;
+  if (id === 'ALL') {
+    state.filterMode = 'ALL';
+    state.selectedRange = 'ALL';
+  } else {
+    state.filterMode = 'RANGE';
+    state.selectedRange = id;
+    if (typeof idx === 'number') state.calRangeIdx = idx;
+  }
+  renderDashboard();
   renderPills();
   renderMain();
 }
@@ -609,13 +654,25 @@ function setLeave(dateStr, value) {
 function renderList() {
   let startStr = '2026-12-21';
   let endStr = '2027-12-20';
-  if (state.selectedRange !== 'ALL') {
+  let html = '';
+
+  if (state.filterMode === 'PERIOD') {
+    const p = PERIODS[state.selectedPeriod];
+    startStr = p.start;
+    endStr = p.end;
+    html += `
+      <div class="filter-banner">
+        <span>目前顯示：${p.name} (${p.start.replace(/-/g,'/')}–${p.end.replace(/-/g,'/')})</span>
+        <button class="btn-sm" onclick="selectRange('ALL')">顯示全部</button>
+      </div>
+    `;
+  } else if (state.filterMode === 'RANGE' && state.selectedRange !== 'ALL') {
     const r = RANGES.find(x => x.id === state.selectedRange);
     if (r) { startStr = r.start; endStr = r.end; }
   }
+
   let cur = parseDate(startStr);
   const end = parseDate(endStr);
-  let html = '';
 
   while (cur <= end) {
     const ds = fmtDate(cur);
@@ -712,6 +769,7 @@ function shiftCal(delta) {
   const next = state.calRangeIdx + delta;
   if (next >= 0 && next < RANGES.length) {
     state.calRangeIdx = next;
+    state.filterMode = 'RANGE';
     state.selectedRange = RANGES[next].id;
     renderPills();
     renderMain();
@@ -767,9 +825,11 @@ document.getElementById('datePicker').addEventListener('change', e => {
   const ds = e.target.value;
   if (!ds) return;
   state.viewMode = 'list';
+  state.filterMode = 'ALL';
   state.selectedRange = 'ALL';
   document.getElementById('listModeBtn').classList.add('active');
   document.getElementById('calModeBtn').classList.remove('active');
+  renderDashboard();
   renderPills();
   renderMain();
   const el = document.getElementById(`day-${ds}`);
